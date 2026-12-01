@@ -1,0 +1,5 @@
+{
+  "name": "limites",
+  "owner": { "name": "GMETI" },
+  "plugins": [{ "name": "limites", "source": "./" }]
+}

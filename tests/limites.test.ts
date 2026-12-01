@@ -1,0 +1,50 @@
+import { expect, test } from 'claude-code/testing'
+import { cuando, lineas, ttlMin, corto, franja } from '../hooks/register.tsx'
+
+const AHORA = Date.parse('2030-01-01T10:00:00')
+const SIN = { tokens: 0, ventana: 0, pct: 0 }
+
+test('dice la hora y lo que falta', () => {
+  expect(cuando('2030-01-01T12:30:00', AHORA)).toBe('hoy a las 12:30 (en 2 h 30 min)')
+  expect(cuando('2030-01-03T09:00:00', AHORA)).toBe('jue 3 a las 09:00 (en 1 d 23 h)')
+  expect(cuando(null, AHORA)).toBe(null)
+})
+
+test('arma las líneas de los límites', () => {
+  const ls = lineas({ cinco: { pct: 40.4, reset: '2030-01-01T12:00:00' }, semana: { pct: 61, reset: null } }, SIN, [], AHORA)
+  expect(ls[0]).toBe('Límite de 5 h: 40 % usado')
+  expect(ls[1]).toBe('  se renueva hoy a las 12:00 (en 2 h 0 min)')
+  expect(ls[2]).toBe('')
+  expect(ls[3]).toBe('Límite semanal: 61 % usado')
+  expect(ls[4]).toBe('  hora de renovación: sin dato')
+  expect(lineas({ cinco: null, semana: null }, SIN, [], AHORA)[0]).toMatch(/Aún no hay datos/)
+})
+
+test('contexto, agentes y caché', () => {
+  const e = { cinco: { pct: 60, reset: null }, semana: null }
+  const ps = [
+    { t: AHORA - 120000, agente: 'principal', tipo: 'principal', modelo: 'claude-opus-5-5', entrada: 80000, cache: 90, salida: 500 },
+    { t: AHORA - 90000, agente: 'abcdef123', tipo: 'Explore', modelo: 'claude-haiku-5-5', entrada: 20000, cache: 0, salida: 300 },
+    { t: AHORA - 60000, agente: 'principal', tipo: 'principal', modelo: 'claude-opus-5-5', entrada: 86000, cache: 98, salida: 700 },
+  ]
+  const ls = lineas(e, { tokens: 86000, ventana: 1000000, pct: 8.6 }, ps, AHORA)
+  expect(ls).toContain('Contexto: 86 mil de 1,0 M tokens (9 %)')
+  expect(ls).toContain('Última petición: Opus 5.5 · 86 mil de entrada · 98 % desde la caché')
+  expect(ls).toContain('  Principal · Opus 5.5 · 2 peticiones · 166 mil de entrada · 1 mil de salida')
+  expect(ls).toContain('  Explore abcde · Haiku 5.5 · 1 petición · 20 mil de entrada · 300 de salida')
+  expect(ls[ls.length - 1]).toBe('Caché: caliente (última actividad hace 1 minuto; dura 60 min)')
+})
+
+test('duración de la caché', () => {
+  expect(ttlMin({ cinco: null, semana: null })).toBe(5)
+  expect(ttlMin({ cinco: { pct: 100, reset: null }, semana: null })).toBe(5)
+  expect(ttlMin({ cinco: { pct: 20, reset: null }, semana: null })).toBe(60)
+  expect(corto('claude-sonnet-5-5')).toBe('Sonnet 5.5')
+})
+
+test('franja: una línea con las dos ventanas', () => {
+  const ahora = new Date(2026, 11, 1, 16, 9).getTime()
+  const t = franja({ cinco: { pct: 63, reset: new Date(2026, 11, 1, 18, 50).toISOString() }, semana: { pct: 10, reset: new Date(2026, 11, 3, 12, 0).toISOString() } }, ahora)
+  expect(t).toBe('Límites · 5 h: 63 % (se renueva hoy a las 18:50) · Semana: 10 % (se renueva jue 3 a las 12:00)')
+  expect(franja({ cinco: null, semana: null }, ahora)).toBe(null)
+})

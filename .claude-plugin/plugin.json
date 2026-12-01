@@ -1,0 +1,7 @@
+{
+  "name": "limites",
+  "version": "0.3.0",
+  "description": "Panel que se abre solo al empezar: límites de 5 h y semanal con su hora de renovación, contexto, última petición, consumo por agente y estado de la caché (/limites).",
+  "author": { "name": "GMETI" },
+  "types": "./types/index.d.ts"
+}
