@@ -56,11 +56,53 @@ const ventana = (rs: readonly SessionRateLimit[], kind: string): Ventana | null 
   return r ? { pct: r.percentUsed, reset: r.resetsAt ?? null } : null
 }
 
+// cuando un límite llega al 100 %, la hora en que vuelve a haber uso (la más tardía de los agotados)
+export function horaAviso(e: Estado, ahora: number): number | null {
+  const ts = [e.cinco, e.semana]
+    .filter((v): v is Ventana => !!v && v.pct >= 100 && !!v.reset)
+    .map(v => Date.parse(v.reset as string))
+    .filter(t => !isNaN(t) && t > ahora)
+  return ts.length ? Math.max(...ts) : null
+}
+
+// aviso por Telegram: programa la tarea en la nube (RemoteTrigger) para 2 min después de la renovación.
+// El id de la tarea se lee de ~/.claude/limites-aviso.json ({ "tarea": "trig_..." }); sin ese archivo no hace nada.
+async function avisar($: EngineInterface, e: Estado) {
+  try {
+    const t = horaAviso(e, await $.clock.now())
+    if (t === null) return
+    const cuandoISO = new Date(t + 120000).toISOString().replace(/\.\d{3}Z$/, 'Z')
+    if ((await $.store.get('aviso-armado')) === cuandoISO) return
+    const casa = (await $.env.get('USERPROFILE')) || (await $.env.get('HOME'))
+    if (!casa) return
+    const cfg = JSON.parse(await $.fs.read(`${casa}/.claude/limites-aviso.json`)) as { tarea?: string }
+    if (!cfg.tarea) return
+    const r = await $.tool.call({
+      tool: 'RemoteTrigger',
+      action: 'update',
+      trigger_id: cfg.tarea,
+      body: { run_once_at: cuandoISO, enabled: true },
+    })
+    if (r.deny || r.isError) {
+      await $.ui.toast('Límites: no se pudo programar el aviso por Telegram')
+      return
+    }
+    await $.store.set('aviso-armado', cuandoISO)
+    const d = new Date(t + 120000)
+    await $.ui.toast(`Límites: aviso por Telegram a las ${dos(d.getHours())}:${dos(d.getMinutes())}`)
+  } catch {
+    // sin archivo de aviso o sin la herramienta: nada que hacer
+  }
+}
+
 async function leer($: EngineInterface, rs?: readonly SessionRateLimit[]) {
   try {
     const u = await $.session.usage()
     const lista = rs ?? u.rateLimits
-    if (lista.length) await update($, estado, () => ({ cinco: ventana(lista, 'five_hour'), semana: ventana(lista, 'seven_day') }))
+    if (lista.length) {
+      await update($, estado, () => ({ cinco: ventana(lista, 'five_hour'), semana: ventana(lista, 'seven_day') }))
+      void avisar($, await read($, estado))
+    }
     await update($, contexto, c => ({
       tokens: u.context.tokens ?? c.tokens,
       ventana: u.context.window ?? c.ventana,

@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { cuando, lineas, ttlMin, corto, franja } from '../hooks/register.tsx'
+import { cuando, lineas, ttlMin, corto, franja, horaAviso } from '../hooks/register.tsx'
 
 const AHORA = Date.parse('2030-01-01T10:00:00')
 const SIN = { tokens: 0, ventana: 0, pct: 0 }
@@ -47,4 +47,13 @@ test('franja: una línea con las dos ventanas', () => {
   const t = franja({ cinco: { pct: 63, reset: new Date(2026, 11, 1, 18, 50).toISOString() }, semana: { pct: 10, reset: new Date(2026, 11, 3, 12, 0).toISOString() } }, ahora)
   expect(t).toBe('Límites · 5 h: 63 % (se renueva hoy a las 18:50) · Semana: 10 % (se renueva jue 3 a las 12:00)')
   expect(franja({ cinco: null, semana: null }, ahora)).toBe(null)
+})
+
+test('horaAviso: solo con un límite al 100 %, la renovación más tardía', () => {
+  const ahora = Date.parse('2026-12-01T20:00:00Z')
+  const r5 = '2026-12-01T23:00:00Z', rs = '2026-12-04T16:00:00Z'
+  expect(horaAviso({ cinco: { pct: 80, reset: r5 }, semana: { pct: 10, reset: rs } }, ahora)).toBe(null)
+  expect(horaAviso({ cinco: { pct: 100, reset: r5 }, semana: { pct: 10, reset: rs } }, ahora)).toBe(Date.parse(r5))
+  expect(horaAviso({ cinco: { pct: 100, reset: r5 }, semana: { pct: 100, reset: rs } }, ahora)).toBe(Date.parse(rs))
+  expect(horaAviso({ cinco: { pct: 100, reset: '2026-12-01T19:00:00Z' }, semana: null }, ahora)).toBe(null)
 })
