@@ -67,31 +67,54 @@ export function horaAviso(e: Estado, ahora: number): number | null {
 
 // aviso por Telegram: programa la tarea en la nube (RemoteTrigger) para 2 min después de la renovación.
 // El id de la tarea se lee de ~/.claude/limites-aviso.json ({ "tarea": "trig_..." }); sin ese archivo no hace nada.
+// no adelantar un aviso ya programado para más tarde (p. ej. pedido a mano para la semana)
+export function moverAviso(armado: string | undefined, nuevo: string, ahora: number): boolean {
+  if (armado === nuevo) return false
+  const a = armado ? Date.parse(armado) : NaN
+  return isNaN(a) || a <= ahora || Date.parse(nuevo) > a
+}
+
+async function casa($: EngineInterface) {
+  return (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')) || ''
+}
+
+// programa la tarea en la nube para t + 2 min; devuelve el texto para la persona
+async function programar($: EngineInterface, t: number, forzar: boolean): Promise<string | null> {
+  const cuandoISO = new Date(t + 120000).toISOString().replace(/\.\d{3}Z$/, 'Z')
+  const armado = (await $.store.get('aviso-armado')) as string | undefined
+  if (!forzar && !moverAviso(armado, cuandoISO, await $.clock.now())) return null
+  const c = await casa($)
+  let tarea = ''
+  try {
+    tarea = (JSON.parse(await $.fs.read(`${c}/.claude/limites-aviso.json`)) as { tarea?: string }).tarea ?? ''
+  } catch {
+    // sin archivo
+  }
+  if (!tarea) return forzar ? 'Límites: falta ~/.claude/limites-aviso.json con el id de la tarea' : null
+  const r = await $.tool.call({ tool: 'RemoteTrigger', action: 'update', trigger_id: tarea, body: { run_once_at: cuandoISO, enabled: true } })
+  if (r.deny || r.isError) return 'Límites: no se pudo programar el aviso por Telegram'
+  await $.store.set('aviso-armado', cuandoISO)
+  return `Límites: aviso por Telegram ${cuando(cuandoISO, await $.clock.now())?.replace(/ \(en .*\)$/, '')}`
+}
+
 async function avisar($: EngineInterface, e: Estado) {
   try {
     const t = horaAviso(e, await $.clock.now())
     if (t === null) return
-    const cuandoISO = new Date(t + 120000).toISOString().replace(/\.\d{3}Z$/, 'Z')
-    if ((await $.store.get('aviso-armado')) === cuandoISO) return
-    const casa = (await $.env.get('USERPROFILE')) || (await $.env.get('HOME'))
-    if (!casa) return
-    const cfg = JSON.parse(await $.fs.read(`${casa}/.claude/limites-aviso.json`)) as { tarea?: string }
-    if (!cfg.tarea) return
-    const r = await $.tool.call({
-      tool: 'RemoteTrigger',
-      action: 'update',
-      trigger_id: cfg.tarea,
-      body: { run_once_at: cuandoISO, enabled: true },
-    })
-    if (r.deny || r.isError) {
-      await $.ui.toast('Límites: no se pudo programar el aviso por Telegram')
-      return
-    }
-    await $.store.set('aviso-armado', cuandoISO)
-    const d = new Date(t + 120000)
-    await $.ui.toast(`Límites: aviso por Telegram a las ${dos(d.getHours())}:${dos(d.getMinutes())}`)
+    const msg = await programar($, t, false)
+    if (msg) await $.ui.toast(msg)
   } catch {
-    // sin archivo de aviso o sin la herramienta: nada que hacer
+    // sin la herramienta: nada que hacer
+  }
+}
+
+// estado para que Claude lo lea si se le pide el aviso en el chat
+async function guardarEstado($: EngineInterface, e: Estado) {
+  try {
+    const c = await casa($)
+    if (c) await $.fs.write(`${c}/.claude/limites-estado.json`, JSON.stringify(e))
+  } catch {
+    // no se pudo escribir: no importa
   }
 }
 
@@ -101,7 +124,9 @@ async function leer($: EngineInterface, rs?: readonly SessionRateLimit[]) {
     const lista = rs ?? u.rateLimits
     if (lista.length) {
       await update($, estado, () => ({ cinco: ventana(lista, 'five_hour'), semana: ventana(lista, 'seven_day') }))
-      void avisar($, await read($, estado))
+      const e = await read($, estado)
+      void guardarEstado($, e)
+      void avisar($, e)
     }
     await update($, contexto, c => ({
       tokens: u.context.tokens ?? c.tokens,
@@ -188,7 +213,7 @@ async function texto($: EngineInterface) {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command
-      .register({ name: 'limites', description: 'Límites con su hora de renovación, contexto, agentes y caché' })
+      .register({ name: 'limites', description: 'Límites y su renovación. «/limites semana» o «/limites 5h»: aviso por Telegram cuando se renueve' })
       .catch(() => undefined)
     void abrir($)
     void leer($)
@@ -240,7 +265,18 @@ export const register: Register = on => {
     return r
   })
 
-  on('command.run', { command: 'limites' }, async $ => {
+  on('command.run', { command: 'limites' }, async ($, e) => {
+    // «/limites semana» o «/limites 5h»: aviso por Telegram cuando se renueve esa ventana, aunque no esté al 100 %
+    const pide = e.args.trim().toLowerCase()
+    if (pide) {
+      await leer($)
+      const s = await read($, estado)
+      const v = /^sem/.test(pide) ? s.semana : /^5/.test(pide) ? s.cinco : undefined
+      if (v === undefined) return { text: 'Usa /limites semana o /limites 5h' }
+      const t = v?.reset ? Date.parse(v.reset) : NaN
+      if (isNaN(t)) return { text: 'Límites: aún no hay hora de renovación (sale tras la primera respuesta de Claude)' }
+      return { text: (await programar($, t, true)) ?? 'Límites: ya estaba programado' }
+    }
     await update($, cerrado, () => false)
     await leer($)
     await abrir($)

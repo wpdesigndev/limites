@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { cuando, lineas, ttlMin, corto, franja, horaAviso } from '../hooks/register.tsx'
+import { cuando, lineas, ttlMin, corto, franja, horaAviso, moverAviso } from '../hooks/register.tsx'
 
 const AHORA = Date.parse('2030-01-01T10:00:00')
 const SIN = { tokens: 0, ventana: 0, pct: 0 }
@@ -56,4 +56,14 @@ test('horaAviso: solo con un límite al 100 %, la renovación más tardía', () 
   expect(horaAviso({ cinco: { pct: 100, reset: r5 }, semana: { pct: 10, reset: rs } }, ahora)).toBe(Date.parse(r5))
   expect(horaAviso({ cinco: { pct: 100, reset: r5 }, semana: { pct: 100, reset: rs } }, ahora)).toBe(Date.parse(rs))
   expect(horaAviso({ cinco: { pct: 100, reset: '2026-12-01T19:00:00Z' }, semana: null }, ahora)).toBe(null)
+})
+
+test('moverAviso: no adelanta un aviso ya programado para más tarde', () => {
+  const ahora = Date.parse('2026-12-01T20:00:00Z')
+  const semana = '2026-12-04T16:02:00Z', cinco = '2026-12-01T23:02:00Z'
+  expect(moverAviso(undefined, cinco, ahora)).toBe(true)
+  expect(moverAviso(semana, cinco, ahora)).toBe(false)
+  expect(moverAviso(cinco, semana, ahora)).toBe(true)
+  expect(moverAviso(cinco, cinco, ahora)).toBe(false)
+  expect(moverAviso('2026-12-01T10:00:00Z', cinco, ahora)).toBe(true)
 })

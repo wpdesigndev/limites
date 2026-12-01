@@ -38,7 +38,9 @@ Para activarlo:
    { "tarea": "trig_..." }
    ```
 4. Permite la herramienta: `/permissions` → regla de permitir `RemoteTrigger` → ajustes de usuario.
-5. Abre una sesión nueva. Al llegar al límite verás «Límites: aviso por Telegram a las HH:MM».
+5. Abre una sesión nueva. Al llegar al límite verás «Límites: aviso por Telegram hoy a las HH:MM».
+
+También puedes pedirlo antes de llegar al límite: `/limites semana` (aviso cuando se renueve la semana) o `/limites 5h` (cuando se renueve el de 5 h). Un aviso pedido para más tarde no se adelanta aunque luego se agote el de 5 h.
 
 ---
 
