@@ -186,10 +186,18 @@ export function bloquePendientes(ps: readonly string[]): string[] {
   return [`Pendientes (${ps.length}):`, ...ps.map((p, i) => `  ${i + 1}. ${p}`)]
 }
 
+export const TIT_LIMITES = 'Límites:'
+export const TIT_TOKENS = 'Tokens:'
+// títulos de sección: en amarillo y negrita en el panel
+export const esTitulo = (l: string) => l.startsWith('Pendientes (') || l === TIT_LIMITES || l === TIT_TOKENS
+
 export function lineas(e: Estado, c: Contexto, ps: readonly Paso[], ahora: number, pend: readonly string[] = []): string[] {
   const out: string[] = [...bloquePendientes(pend)]
   // línea en blanco entre secciones para leerlo bien
-  const sec = () => { if (out.length) out.push('') }
+  // tras un título, la primera línea va pegada; entre secciones, una en blanco
+  let pegado = false
+  const sec = () => { if (pegado) pegado = false; else if (out.length) out.push('') }
+  const titulo = (t: string) => { sec(); out.push(t); pegado = true }
   const una = (nombre: string, v: Ventana | null) => {
     if (!v) return
     sec()
@@ -197,11 +205,13 @@ export function lineas(e: Estado, c: Contexto, ps: readonly Paso[], ahora: numbe
     const cu = cuando(v.reset, ahora)
     out.push(cu ? `  se renueva ${cu}` : '  hora de renovación: sin dato')
   }
+  if (e.cinco || e.semana) titulo(TIT_LIMITES)
   una('Límite de 5 h', e.cinco)
   una('Límite semanal', e.semana)
 
-  if (c.ventana && ps.length) sec(), out.push(`Contexto: ${k(c.tokens)} de ${k(c.ventana)} tokens (${pct(c.pct)})`)
   const ult = [...ps].reverse().find(p => p.agente === 'principal')
+  if ((c.ventana && ps.length) || ult) titulo(TIT_TOKENS)
+  if (c.ventana && ps.length) sec(), out.push(`Contexto: ${k(c.tokens)} de ${k(c.ventana)} tokens (${pct(c.pct)})`)
   if (ult) sec(), out.push(`Última petición: ${corto(ult.modelo)} · ${k(ult.entrada)} de entrada · ${pct(ult.cache)} desde la caché`)
 
   const grupos: Record<string, { tipo: string; modelo: string; n: number; ent: number; sal: number }> = {}
@@ -450,7 +460,7 @@ export const register: Register = (on, options) => {
     return (
       <Box flexDirection="column">
         {ls.map(l => (
-          <Text bold={l.startsWith('Pendientes (')} dimColor={l.startsWith('  se renueva') || l.startsWith('  hora')}>{l || ' '}</Text>
+          <Text weight={esTitulo(l) ? 'bold' : undefined} color={esTitulo(l) ? 'text-warning' : undefined} dimColor={l.startsWith('  se renueva') || l.startsWith('  hora')}>{l || ' '}</Text>
         ))}
       </Box>
     )

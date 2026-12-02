@@ -12,11 +12,12 @@ test('dice la hora y lo que falta', () => {
 
 test('arma las líneas de los límites', () => {
   const ls = lineas({ cinco: { pct: 40.4, reset: '2030-01-01T12:00:00' }, semana: { pct: 61, reset: null } }, SIN, [], AHORA)
-  expect(ls[0]).toBe('Límite de 5 h: 40 % usado')
-  expect(ls[1]).toBe('  se renueva hoy a las 12:00 (en 2 h 0 min)')
-  expect(ls[2]).toBe('')
-  expect(ls[3]).toBe('Límite semanal: 61 % usado')
-  expect(ls[4]).toBe('  hora de renovación: sin dato')
+  expect(ls[0]).toBe('Límites:')
+  expect(ls[1]).toBe('Límite de 5 h: 40 % usado')
+  expect(ls[2]).toBe('  se renueva hoy a las 12:00 (en 2 h 0 min)')
+  expect(ls[3]).toBe('')
+  expect(ls[4]).toBe('Límite semanal: 61 % usado')
+  expect(ls[5]).toBe('  hora de renovación: sin dato')
   expect(lineas({ cinco: null, semana: null }, SIN, [], AHORA)[0]).toMatch(/Aún no hay datos/)
 })
 
@@ -28,7 +29,10 @@ test('contexto, agentes y caché', () => {
     { t: AHORA - 60000, agente: 'principal', tipo: 'principal', modelo: 'claude-opus-5-5', entrada: 86000, cache: 98, salida: 700 },
   ]
   const ls = lineas(e, { tokens: 86000, ventana: 1000000, pct: 8.6 }, ps, AHORA)
-  expect(ls).toContain('Contexto: 86 mil de 1,0 M tokens (9 %)')
+  const i = ls.indexOf('Tokens:')
+  expect(i).toBeGreaterThan(0)
+  expect(ls[i - 1]).toBe('')
+  expect(ls[i + 1]).toBe('Contexto: 86 mil de 1,0 M tokens (9 %)')
   expect(ls).toContain('Última petición: Opus 5.5 · 86 mil de entrada · 98 % desde la caché')
   expect(ls).toContain('  Principal · Opus 5.5 · 2 peticiones · 166 mil de entrada · 1 mil de salida')
   expect(ls).toContain('  Explore abcde · Haiku 5.5 · 1 petición · 20 mil de entrada · 300 de salida')
@@ -94,7 +98,8 @@ test('pendientes: lista numerada simple, viñetas y archivo vacío', () => {
 test('panel: pendientes arriba del todo', () => {
   const ls = lineas({ cinco: { pct: 10, reset: null }, semana: null }, SIN, [], AHORA, ['Uno', 'Dos'])
   expect(ls.slice(0, 4)).toEqual(['Pendientes (2):', '  1. Uno', '  2. Dos', ''])
-  expect(ls[4]).toBe('Límite de 5 h: 10 % usado')
+  expect(ls[4]).toBe('Límites:')
+  expect(ls[5]).toBe('Límite de 5 h: 10 % usado')
   expect(franjaPendientes(['Uno: con detalle', 'Dos'])).toBe('Pendientes (2): Uno · Dos')
   expect(franjaPendientes([])).toBe(null)
 })
