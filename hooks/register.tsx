@@ -186,13 +186,18 @@ export function bloquePendientes(ps: readonly string[]): string[] {
   return [`Pendientes (${ps.length}):`, ...ps.map((p, i) => `  ${i + 1}. ${p}`)]
 }
 
+export const TIT_PARAD = 'Parad:'
+// recordatorio fijo arriba de todo: qué hace escribir «parad»
+export const AYUDA_PARAD = ['  escribe «parad» (o /parad): para todo, también los agentes, guarda', '  y responde en una línea con el % usado y cuándo se renueva cada límite']
 export const TIT_LIMITES = 'Límites:'
 export const TIT_TOKENS = 'Tokens:'
 // títulos de sección: en amarillo y negrita en el panel
-export const esTitulo = (l: string) => l.startsWith('Pendientes (') || l === TIT_LIMITES || l === TIT_TOKENS
+export const esTitulo = (l: string) => l.startsWith('Pendientes (') || l === TIT_PARAD || l === TIT_LIMITES || l === TIT_TOKENS
 
 export function lineas(e: Estado, c: Contexto, ps: readonly Paso[], ahora: number, pend: readonly string[] = []): string[] {
-  const out: string[] = [...bloquePendientes(pend)]
+  const out: string[] = [TIT_PARAD, ...AYUDA_PARAD]
+  const bp = bloquePendientes(pend)
+  if (bp.length) out.push('', ...bp)
   // línea en blanco entre secciones para leerlo bien
   // tras un título, la primera línea va pegada; entre secciones, una en blanco
   let pegado = false

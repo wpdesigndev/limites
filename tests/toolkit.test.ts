@@ -12,13 +12,15 @@ test('dice la hora y lo que falta', () => {
 
 test('arma las líneas de los límites', () => {
   const ls = lineas({ cinco: { pct: 40.4, reset: '2030-01-01T12:00:00' }, semana: { pct: 61, reset: null } }, SIN, [], AHORA)
-  expect(ls[0]).toBe('Límites:')
-  expect(ls[1]).toBe('Límite de 5 h: 40 % usado')
-  expect(ls[2]).toBe('  se renueva hoy a las 12:00 (en 2 h 0 min)')
+  expect(ls[0]).toBe('Parad:')
   expect(ls[3]).toBe('')
-  expect(ls[4]).toBe('Límite semanal: 61 % usado')
-  expect(ls[5]).toBe('  hora de renovación: sin dato')
-  expect(lineas({ cinco: null, semana: null }, SIN, [], AHORA)[0]).toMatch(/Aún no hay datos/)
+  expect(ls[4]).toBe('Límites:')
+  expect(ls[5]).toBe('Límite de 5 h: 40 % usado')
+  expect(ls[6]).toBe('  se renueva hoy a las 12:00 (en 2 h 0 min)')
+  expect(ls[7]).toBe('')
+  expect(ls[8]).toBe('Límite semanal: 61 % usado')
+  expect(ls[9]).toBe('  hora de renovación: sin dato')
+  expect(lineas({ cinco: null, semana: null }, SIN, [], AHORA).at(-1)).toMatch(/Aún no hay datos/)
 })
 
 test('contexto, agentes y caché', () => {
@@ -97,9 +99,10 @@ test('pendientes: lista numerada simple, viñetas y archivo vacío', () => {
 
 test('panel: pendientes arriba del todo', () => {
   const ls = lineas({ cinco: { pct: 10, reset: null }, semana: null }, SIN, [], AHORA, ['Uno', 'Dos'])
-  expect(ls.slice(0, 4)).toEqual(['Pendientes (2):', '  1. Uno', '  2. Dos', ''])
-  expect(ls[4]).toBe('Límites:')
-  expect(ls[5]).toBe('Límite de 5 h: 10 % usado')
+  expect(ls[0]).toBe('Parad:')
+  expect(ls.slice(3, 8)).toEqual(['', 'Pendientes (2):', '  1. Uno', '  2. Dos', ''])
+  expect(ls[8]).toBe('Límites:')
+  expect(ls[9]).toBe('Límite de 5 h: 10 % usado')
   expect(franjaPendientes(['Uno: con detalle', 'Dos'])).toBe('Pendientes (2): Uno · Dos')
   expect(franjaPendientes([])).toBe(null)
 })
