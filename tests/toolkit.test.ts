@@ -38,7 +38,7 @@ test('contexto, agentes y caché', () => {
   expect(ls).toContain('Última petición: Opus 5.5 · 86 mil de entrada · 98 % desde la caché')
   expect(ls).toContain('  Principal · Opus 5.5 · 2 peticiones · 166 mil de entrada · 1 mil de salida')
   expect(ls).toContain('  Explore abcde · Haiku 5.5 · 1 petición · 20 mil de entrada · 300 de salida')
-  expect(ls[ls.length - 1]).toBe('Caché: caliente (última actividad hace 1 minuto; dura 60 min)')
+  expect(ls[i + 3]).toBe('Caché: caliente (última actividad hace 1 minuto; dura 60 min)')
 })
 
 test('duración de la caché', () => {

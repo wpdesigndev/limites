@@ -1,6 +1,6 @@
 {
   "name": "toolkit",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "Panel y franja con tus tareas pendientes arriba del todo, los límites de 5 h y semanal con su hora de renovación, contexto, última petición, consumo por agente y caché (/toolkit, también /limites). /parad (o escribir «parad») para todo, guarda el progreso y dice en una línea el % gastado y cuándo se renueva cada límite. Aviso opcional por Telegram al renovarse un límite.",
   "author": { "name": "GMETI" },
   "types": "./types/index.d.ts",

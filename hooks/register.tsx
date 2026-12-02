@@ -217,6 +217,13 @@ export function lineas(e: Estado, c: Contexto, ps: readonly Paso[], ahora: numbe
   const ult = [...ps].reverse().find(p => p.agente === 'principal')
   if ((c.ventana && ps.length) || ult) titulo(TIT_TOKENS)
   if (c.ventana && ps.length) sec(), out.push(`Contexto: ${k(c.tokens)} de ${k(c.ventana)} tokens (${pct(c.pct)})`)
+  // la caché justo después del contexto
+  if (ult) {
+    const min = Math.floor((ahora - ult.t) / 60000)
+    const ttl = ttlMin(e)
+    sec()
+    out.push(`Caché: ${min < ttl ? 'caliente' : 'fría'} (última actividad hace ${plural(min, 'minuto', 'minutos')}; dura ${ttl} min)`)
+  }
   if (ult) sec(), out.push(`Última petición: ${corto(ult.modelo)} · ${k(ult.entrada)} de entrada · ${pct(ult.cache)} desde la caché`)
 
   const grupos: Record<string, { tipo: string; modelo: string; n: number; ent: number; sal: number }> = {}
@@ -236,12 +243,6 @@ export function lineas(e: Estado, c: Contexto, ps: readonly Paso[], ahora: numbe
         `  ${id === 'principal' ? 'Principal' : g.tipo + ' ' + id.slice(0, 5)} · ${corto(g.modelo)} · ` +
           `${plural(g.n, 'petición', 'peticiones')} · ${k(g.ent)} de entrada · ${k(g.sal)} de salida`,
       )
-  }
-  if (ult) {
-    const min = Math.floor((ahora - ult.t) / 60000)
-    const ttl = ttlMin(e)
-    sec()
-    out.push(`Caché: ${min < ttl ? 'caliente' : 'fría'} (última actividad hace ${plural(min, 'minuto', 'minutos')}; dura ${ttl} min)`)
   }
   if (!e.cinco && !e.semana && !ps.length) sec(), out.push('Aún no hay datos de límites: salen tras la primera respuesta de Claude.')
   return out
