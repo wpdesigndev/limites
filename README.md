@@ -1,18 +1,25 @@
-# limites
+# toolkit
 
-Mod para Claude Code: muestra cuánto llevas gastado de tus límites de 5 h y semanal y **a qué hora se renuevan**, sin escribir nada. Además: contexto usado, última petición, consumo por agente y si la caché sigue caliente.
+Mod para Claude Code (antes se llamaba **limites**). Te deja a la vista, sin escribir nada:
 
-- Panel que se abre solo al empezar la sesión (si la terminal es estrecha, sale con tu primer mensaje).
-- Franja encima del cuadro de escribir con los dos límites, visible a cualquier ancho.
-- `/limites` lo vuelve a abrir y lo escribe en el chat.
-- Opcional: aviso por Telegram cuando se renueva el límite (ver abajo).
+- **Tus tareas pendientes**, arriba del todo, leídas de un archivo tuyo cada vez que se refresca.
+- Cuánto llevas gastado de tus límites de 5 h y semanal y **a qué hora se renuevan**.
+- Contexto usado, última petición, consumo por agente y si la caché sigue caliente.
+
+Y añade **/parad**: para todo lo que esté en marcha, guarda el progreso y te dice en una línea cómo van los límites.
+
+## Qué verás
+
+- Un panel que se abre solo al empezar la sesión (si la terminal es estrecha, sale con tu primer mensaje).
+- Una franja encima del cuadro de escribir, visible a cualquier ancho mientras el panel no se ve: los pendientes en una línea y los dos límites debajo.
+- `/toolkit` lo vuelve a abrir y lo escribe en el chat. `/limites` sigue funcionando igual.
 
 ## Instalar
 
 En Claude Code, escribe:
 
 ```
-/plugin install limites --marketplace wpdesigndev/limites
+/plugin install toolkit --marketplace wpdesigndev/toolkit
 ```
 
 Responde `y` para añadir el marketplace y pulsa Enter para elegir el alcance. Listo.
@@ -20,10 +27,36 @@ Responde `y` para añadir el marketplace y pulsa Enter para elegir el alcance. L
 Desde una terminal normal:
 
 ```
-claude plugin install limites --marketplace wpdesigndev/limites
+claude plugin install toolkit --marketplace wpdesigndev/toolkit
 ```
 
-En la app de escritorio: botón **+** junto al cuadro de escribir → **Plugins** → **Add marketplace** con `wpdesigndev/limites` → **Add plugin**.
+Si tenías instalado `limites`, desinstálalo antes (`claude plugin uninstall limites`) para no tener los dos a la vez.
+
+## Pendientes
+
+Por defecto lee `~/.claude/pendientes.md`. Si el archivo no existe, la sección no sale. Puedes usar otro archivo con `/plugin configure toolkit` → **Archivo de pendientes**.
+
+El formato más sencillo:
+
+```markdown
+# Pendientes
+
+1. **Llamar al banco:** esperan los papeles
+2. **Subir la web nueva**
+3. **Renovar el dominio:** vence el día 20
+```
+
+Sale el nombre en negrita (y el texto de después si no está entre `< >`). También vale una lista numerada normal (`1. Llamar al banco: ...`, se muestra hasta los dos puntos) o con viñetas (`- Llamar al banco`). Si el archivo tiene varias listas numeradas con nombres en negrita, se usa la última.
+
+## /parad
+
+Escribe `/parad` (o simplemente `parad` como mensaje). El mod:
+
+1. Corta el turno que esté en marcha (con `/parad`; escribiendo `parad`, Claude lo lee en cuanto termina el paso en curso).
+2. Pide a Claude que detenga los agentes y tareas en segundo plano y guarde el progreso (nota `wip-<proyecto>.md`, work_state, commit local si procede).
+3. Claude responde en una sola línea, por ejemplo: «Parado y guardado. 5 h: 54 % (se renueva hoy a las 14:00) · Semana: 57 % (se renueva jue 3 a las 12:00)».
+
+Con `/plugin configure toolkit` → **Al parar, además** puedes añadir un paso propio (por ejemplo, un comando que respalde tus notas).
 
 ## Aviso por Telegram (opcional)
 
@@ -33,15 +66,17 @@ Para activarlo:
 
 1. Crea un bot de Telegram con @BotFather y apunta su token y tu chat id.
 2. En Claude Code, pide a Claude: «crea una tarea en la nube de una sola vez, desactivada, que mande por Telegram “Ya se renovó tu límite de Claude” con curl a api.telegram.org» (con tu token y chat id). En el entorno de la nube, permite `api.telegram.org`. Apunta el id de la tarea (`trig_...`).
-3. Guarda ese id en `~/.claude/limites-aviso.json`:
+3. Guarda ese id en `~/.claude/toolkit-aviso.json` (el antiguo `limites-aviso.json` también vale):
    ```json
    { "tarea": "trig_..." }
    ```
 4. Permite la herramienta: `/permissions` → regla de permitir `RemoteTrigger` → ajustes de usuario.
-5. Abre una sesión nueva. Al llegar al límite verás «Límites: aviso por Telegram hoy a las HH:MM».
+5. Abre una sesión nueva. Al llegar al límite verás «Toolkit: aviso por Telegram hoy a las HH:MM».
 
-También puedes pedirlo antes de llegar al límite: `/limites semana` (aviso cuando se renueve la semana) o `/limites 5h` (cuando se renueve el de 5 h). Un aviso pedido para más tarde no se adelanta aunque luego se agote el de 5 h.
+También puedes pedirlo antes de llegar al límite: `/toolkit semana` (aviso cuando se renueve la semana) o `/toolkit 5h` (cuando se renueve el de 5 h). Un aviso pedido para más tarde no se adelanta aunque luego se agote el de 5 h.
+
+El estado de los límites queda en `~/.claude/toolkit-estado.json` (y en `limites-estado.json`, por compatibilidad) para que Claude o tus scripts lo lean.
 
 ---
 
-**English:** Claude Code mod that shows your 5-hour and weekly usage limits and when each one resets, plus context, last request, per-agent usage and cache status. Optional: a Telegram message when a limit resets (needs your own bot, a one-off Claude Code cloud task and `~/.claude/limites-aviso.json` with its id). Install with `/plugin install limites --marketplace wpdesigndev/limites`.
+**English:** Claude Code mod (formerly *limites*). Shows your pending tasks at the top (read from `~/.claude/pendientes.md` or a file you choose), your 5-hour and weekly usage limits and when each one resets, plus context, last request, per-agent usage and cache status. `/parad` (or just typing `parad`) stops everything, saves progress and answers in one line with usage and reset times. `/limites` still works. Optional: a Telegram message when a limit resets. Install with `/plugin install toolkit --marketplace wpdesigndev/toolkit`.

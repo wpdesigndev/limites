@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { cuando, lineas, ttlMin, corto, franja, horaAviso, moverAviso } from '../hooks/register.tsx'
+import { cuando, lineas, ttlMin, corto, franja, horaAviso, moverAviso, leerPendientes, franjaPendientes, instruccionesParad, esParad } from '../hooks/register.tsx'
 
 const AHORA = Date.parse('2030-01-01T10:00:00')
 const SIN = { tokens: 0, ventana: 0, pct: 0 }
@@ -66,4 +66,47 @@ test('moverAviso: no adelanta un aviso ya programado para más tarde', () => {
   expect(moverAviso(cinco, semana, ahora)).toBe(true)
   expect(moverAviso(cinco, cinco, ahora)).toBe(false)
   expect(moverAviso('2026-12-01T10:00:00Z', cinco, ahora)).toBe(true)
+})
+
+test('pendientes: lista numerada con nombre en negrita (vale la última y quita plantillas)', () => {
+  const md = [
+    '---', 'name: x', '---', '',
+    'Lista:',
+    '1. Primera tarea: algo largo.',
+    '2. Segunda tarea: otra cosa.',
+    '',
+    'Formato:',
+    'Pendientes (N):',
+    '',
+    '1. **Primera tarea:** <novedad de hoy en una frase>',
+    '2. **Segunda tarea:** <novedad>',
+    '3. **Tercera:** sale con texto',
+  ].join('\n')
+  expect(leerPendientes(md)).toEqual(['Primera tarea', 'Segunda tarea', 'Tercera: sale con texto'])
+})
+
+test('pendientes: lista numerada simple, viñetas y archivo vacío', () => {
+  expect(leerPendientes('# Pendientes\n\n1. Llamar al banco: mañana\n2. Subir la web\n')).toEqual(['Llamar al banco', 'Subir la web'])
+  expect(leerPendientes('- Comprar pan\n- [x] hecho\n* Revisar correo')).toEqual(['Comprar pan', 'Revisar correo'])
+  expect(leerPendientes('')).toEqual([])
+})
+
+test('panel: pendientes arriba del todo', () => {
+  const ls = lineas({ cinco: { pct: 10, reset: null }, semana: null }, SIN, [], AHORA, ['Uno', 'Dos'])
+  expect(ls.slice(0, 4)).toEqual(['Pendientes (2):', '  1. Uno', '  2. Dos', ''])
+  expect(ls[4]).toBe('Límite de 5 h: 10 % usado')
+  expect(franjaPendientes(['Uno: con detalle', 'Dos'])).toBe('Pendientes (2): Uno · Dos')
+  expect(franjaPendientes([])).toBe(null)
+})
+
+test('parad: detecta la palabra y arma la línea con % y renovación', () => {
+  expect(esParad('parad')).toBe(true)
+  expect(esParad(' Parad! ')).toBe(true)
+  expect(esParad('parad el servidor')).toBe(false)
+  const ahora = new Date(2026, 11, 2, 11, 0).getTime()
+  const e = { cinco: { pct: 54, reset: new Date(2026, 11, 2, 14, 0).toISOString() }, semana: { pct: 57, reset: new Date(2026, 11, 3, 12, 0).toISOString() } }
+  const t = instruccionesParad(e, ahora, '')
+  expect(t).toContain('TaskStop')
+  expect(t).toContain('«Parado y guardado. 5 h: 54 % (se renueva hoy a las 14:00) · Semana: 57 % (se renueva jue 3 a las 12:00)»')
+  expect(instruccionesParad(e, ahora, 'ejecuta X')).toContain('3. Además: ejecuta X')
 })

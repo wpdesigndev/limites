@@ -1,5 +1,5 @@
 {
-  "name": "limites",
+  "name": "toolkit",
   "owner": { "name": "GMETI" },
-  "plugins": [{ "name": "limites", "source": "./" }]
+  "plugins": [{ "name": "toolkit", "source": "./" }]
 }

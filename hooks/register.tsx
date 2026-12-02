@@ -1,20 +1,24 @@
-// limites · panel que se abre solo al empezar cada sesión:
-//   límites de 5 h y semanal con su hora de renovación, contexto, última petición,
-//   lo que gasta cada agente y si la caché sigue caliente.
+// toolkit · panel que se abre solo al empezar cada sesión:
+//   tus tareas pendientes arriba del todo, límites de 5 h y semanal con su hora de renovación,
+//   contexto, última petición, lo que gasta cada agente y si la caché sigue caliente.
 //   Si la terminal es estrecha al empezar, se abre con el primer mensaje que escribas.
-//   /limites lo vuelve a abrir y lo escribe en el chat.
+//   /toolkit (o /limites) lo vuelve a abrir y lo escribe en el chat.
+//   /parad (o escribir «parad») para todo, guarda el progreso y dice cómo van los límites.
 import { atom, read, update } from 'claude-code'
 import type { Register, EngineInterface, SessionRateLimit } from 'claude-code'
 import type { Estado, Contexto, Paso, Ventana } from '../types'
 
-const PANEL = 'limites-panel'
-const TITULO = 'Límites'
-const estado = atom({ plugin: 'limites', key: 'estado' } as const, { cinco: null, semana: null }, { shape: 'estado-1' })
-const contexto = atom({ plugin: 'limites', key: 'contexto' } as const, { tokens: 0, ventana: 0, pct: 0 }, { shape: 'contexto-1' })
-const pasos = atom({ plugin: 'limites', key: 'pasos' } as const, [], { shape: 'pasos-1' })
+const PANEL = 'toolkit-panel'
+const TITULO = 'Toolkit'
+const estado = atom({ plugin: 'toolkit', key: 'estado' } as const, { cinco: null, semana: null }, { shape: 'estado-1' })
+const contexto = atom({ plugin: 'toolkit', key: 'contexto' } as const, { tokens: 0, ventana: 0, pct: 0 }, { shape: 'contexto-1' })
+const pasos = atom({ plugin: 'toolkit', key: 'pasos' } as const, [], { shape: 'pasos-1' })
 // la persona cerró el panel a mano en esta sesión: no se vuelve a abrir solo
-const cerrado = atom({ plugin: 'limites', key: 'cerrado' } as const, false, { shape: 'cerrado-1' })
+const cerrado = atom({ plugin: 'toolkit', key: 'cerrado' } as const, false, { shape: 'cerrado-1' })
+const pendientes = atom({ plugin: 'toolkit', key: 'pendientes' } as const, [], { shape: 'pendientes-1' })
 const tipos: Record<string, string> = {}
+// el turno de la conversación principal en marcha (para que /parad lo corte)
+let turno: string | undefined
 
 const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
 const dos = (n: number) => (n < 10 ? '0' : '') + n
@@ -56,6 +60,58 @@ const ventana = (rs: readonly SessionRateLimit[], kind: string): Ventana | null 
   return r ? { pct: r.percentUsed, reset: r.resetsAt ?? null } : null
 }
 
+// ---------- pendientes ----------
+// Lee una lista de un .md. Acepta, por orden de preferencia:
+//   1. **Nombre:** texto     (lista numerada con nombre en negrita: sale el nombre, y el texto si no es <plantilla>)
+//   1. texto                 (lista numerada)
+//   - texto                  (viñetas)
+// Ignora el bloque --- de cabecera. Si hay varias listas numeradas con nombre en negrita, vale la última.
+export function leerPendientes(md: string): string[] {
+  const ls = md.replace(/\r/g, '').split('\n')
+  if (ls[0]?.trim() === '---') {
+    const fin = ls.indexOf('---', 1)
+    if (fin > 0) ls.splice(0, fin + 1)
+  }
+  const limpio = (s: string) => s.replace(/\*\*|__|`/g, '').replace(/\[\[([^\]]+)\]\]/g, '$1').replace(/\s+/g, ' ').trim()
+  const corta = (s: string) => (s.length > 70 ? s.slice(0, 69).trimEnd() + '…' : s)
+
+  // listas numeradas con nombre en negrita, agrupadas por bloque contiguo; vale la última
+  const bloques: string[][] = []
+  let actual: string[] | null = null
+  for (const l of ls) {
+    const m = /^\s*\d+[.)]\s+\*\*(.+?):?\*\*:?\s*(.*)$/.exec(l)
+    if (m) {
+      const nombre = limpio(m[1] ?? '').replace(/:$/, '')
+      const resto = limpio(m[2] ?? '')
+      if (!actual) bloques.push((actual = []))
+      actual.push(resto && !/^<.*>$/.test(resto) ? corta(`${nombre}: ${resto}`) : nombre)
+    } else if (l.trim()) actual = null
+  }
+  if (bloques.length) return bloques[bloques.length - 1] ?? []
+
+  const nums = ls.map(l => /^\s*\d+[.)]\s+(.+)$/.exec(l)?.[1]).filter((x): x is string => !!x)
+  const src = nums.length ? nums : ls.map(l => /^\s*[-*]\s+(?!\[[xX]\])(.+)$/.exec(l)?.[1]).filter((x): x is string => !!x)
+  return src
+    .map(s => {
+      const t = limpio(s)
+      const i = t.indexOf(':')
+      return corta(i > 0 && i < 50 ? t.slice(0, i) : t)
+    })
+    .filter(Boolean)
+}
+
+async function casa($: EngineInterface) {
+  return (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')) || ''
+}
+
+async function rutaPendientes($: EngineInterface, opcion: string) {
+  const c = await casa($)
+  const r = opcion.trim()
+  if (!r) return `${c}/.claude/pendientes.md`
+  return r.replace(/^~(?=[\\/]|$)/, c)
+}
+
+// ---------- aviso por Telegram ----------
 // cuando un límite llega al 100 %, la hora en que vuelve a haber uso (la más tardía de los agotados)
 export function horaAviso(e: Estado, ahora: number): number | null {
   const ts = [e.cinco, e.semana]
@@ -65,8 +121,8 @@ export function horaAviso(e: Estado, ahora: number): number | null {
   return ts.length ? Math.max(...ts) : null
 }
 
-// aviso por Telegram: programa la tarea en la nube (RemoteTrigger) para 2 min después de la renovación.
-// El id de la tarea se lee de ~/.claude/limites-aviso.json ({ "tarea": "trig_..." }); sin ese archivo no hace nada.
+// programa la tarea en la nube (RemoteTrigger) para 2 min después de la renovación.
+// El id de la tarea se lee de ~/.claude/toolkit-aviso.json (o del antiguo limites-aviso.json): { "tarea": "trig_..." }.
 // no adelantar un aviso ya programado para más tarde (p. ej. pedido a mano para la semana)
 export function moverAviso(armado: string | undefined, nuevo: string, ahora: number): boolean {
   if (armado === nuevo) return false
@@ -74,8 +130,17 @@ export function moverAviso(armado: string | undefined, nuevo: string, ahora: num
   return isNaN(a) || a <= ahora || Date.parse(nuevo) > a
 }
 
-async function casa($: EngineInterface) {
-  return (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')) || ''
+async function idTarea($: EngineInterface): Promise<string> {
+  const c = await casa($)
+  for (const f of ['toolkit-aviso.json', 'limites-aviso.json']) {
+    try {
+      const t = (JSON.parse(await $.fs.read(`${c}/.claude/${f}`)) as { tarea?: string }).tarea
+      if (t) return t
+    } catch {
+      // sin archivo
+    }
+  }
+  return ''
 }
 
 // programa la tarea en la nube para t + 2 min; devuelve el texto para la persona
@@ -83,18 +148,12 @@ async function programar($: EngineInterface, t: number, forzar: boolean): Promis
   const cuandoISO = new Date(t + 120000).toISOString().replace(/\.\d{3}Z$/, 'Z')
   const armado = (await $.store.get('aviso-armado')) as string | undefined
   if (!forzar && !moverAviso(armado, cuandoISO, await $.clock.now())) return null
-  const c = await casa($)
-  let tarea = ''
-  try {
-    tarea = (JSON.parse(await $.fs.read(`${c}/.claude/limites-aviso.json`)) as { tarea?: string }).tarea ?? ''
-  } catch {
-    // sin archivo
-  }
-  if (!tarea) return forzar ? 'Límites: falta ~/.claude/limites-aviso.json con el id de la tarea' : null
+  const tarea = await idTarea($)
+  if (!tarea) return forzar ? 'Toolkit: falta ~/.claude/toolkit-aviso.json con el id de la tarea' : null
   const r = await $.tool.call({ tool: 'RemoteTrigger', action: 'update', trigger_id: tarea, body: { run_once_at: cuandoISO, enabled: true } })
-  if (r.deny || r.isError) return 'Límites: no se pudo programar el aviso por Telegram'
+  if (r.deny || r.isError) return 'Toolkit: no se pudo programar el aviso por Telegram'
   await $.store.set('aviso-armado', cuandoISO)
-  return `Límites: aviso por Telegram ${cuando(cuandoISO, await $.clock.now())?.replace(/ \(en .*\)$/, '')}`
+  return `Toolkit: aviso por Telegram ${cuando(cuandoISO, await $.clock.now())?.replace(/ \(en .*\)$/, '')}`
 }
 
 async function avisar($: EngineInterface, e: Estado) {
@@ -108,38 +167,27 @@ async function avisar($: EngineInterface, e: Estado) {
   }
 }
 
-// estado para que Claude lo lea si se le pide el aviso en el chat
+// estado para que Claude (o una tarea) lo lea: toolkit-estado.json, y limites-estado.json por compatibilidad
 async function guardarEstado($: EngineInterface, e: Estado) {
   try {
     const c = await casa($)
-    if (c) await $.fs.write(`${c}/.claude/limites-estado.json`, JSON.stringify(e))
+    if (!c) return
+    const s = JSON.stringify(e)
+    await $.fs.write(`${c}/.claude/toolkit-estado.json`, s)
+    await $.fs.write(`${c}/.claude/limites-estado.json`, s)
   } catch {
     // no se pudo escribir: no importa
   }
 }
 
-async function leer($: EngineInterface, rs?: readonly SessionRateLimit[]) {
-  try {
-    const u = await $.session.usage()
-    const lista = rs ?? u.rateLimits
-    if (lista.length) {
-      await update($, estado, () => ({ cinco: ventana(lista, 'five_hour'), semana: ventana(lista, 'seven_day') }))
-      const e = await read($, estado)
-      void guardarEstado($, e)
-      void avisar($, e)
-    }
-    await update($, contexto, c => ({
-      tokens: u.context.tokens ?? c.tokens,
-      ventana: u.context.window ?? c.ventana,
-      pct: u.context.percent ?? c.pct,
-    }))
-  } catch {
-    // sin datos de uso en este entorno
-  }
+// ---------- textos ----------
+export function bloquePendientes(ps: readonly string[]): string[] {
+  if (!ps.length) return []
+  return [`Pendientes (${ps.length}):`, ...ps.map((p, i) => `  ${i + 1}. ${p}`)]
 }
 
-export function lineas(e: Estado, c: Contexto, ps: readonly Paso[], ahora: number): string[] {
-  const out: string[] = []
+export function lineas(e: Estado, c: Contexto, ps: readonly Paso[], ahora: number, pend: readonly string[] = []): string[] {
+  const out: string[] = [...bloquePendientes(pend)]
   // línea en blanco entre secciones para leerlo bien
   const sec = () => { if (out.length) out.push('') }
   const una = (nombre: string, v: Ventana | null) => {
@@ -180,19 +228,79 @@ export function lineas(e: Estado, c: Contexto, ps: readonly Paso[], ahora: numbe
     sec()
     out.push(`Caché: ${min < ttl ? 'caliente' : 'fría'} (última actividad hace ${plural(min, 'minuto', 'minutos')}; dura ${ttl} min)`)
   }
-  if (!out.length) out.push('Aún no hay datos: salen tras la primera respuesta de Claude.')
+  if (!e.cinco && !e.semana && !ps.length) sec(), out.push('Aún no hay datos de límites: salen tras la primera respuesta de Claude.')
   return out
 }
 
-// una línea: «Límites · 5 h: 63 % (se renueva hoy a las 18:50) · Semana: 10 % (se renueva jue 3 a las 12:00)»
-export function franja(e: Estado, ahora: number): string | null {
+// «5 h: 63 % (se renueva hoy a las 18:50) · Semana: 10 % (se renueva jue 3 a las 12:00)»
+export function resumenLimites(e: Estado, ahora: number): string | null {
   const p = (nombre: string, v: Ventana | null) => {
     if (!v) return null
     const cu = cuando(v.reset, ahora)?.replace(/ \(en .*\)$/, '')
     return `${nombre}: ${pct(v.pct)}` + (cu ? ` (se renueva ${cu})` : '')
   }
   const partes = [p('5 h', e.cinco), p('Semana', e.semana)].filter(Boolean)
-  return partes.length ? 'Límites · ' + partes.join(' · ') : null
+  return partes.length ? partes.join(' · ') : null
+}
+
+export function franja(e: Estado, ahora: number): string | null {
+  const r = resumenLimites(e, ahora)
+  return r ? 'Límites · ' + r : null
+}
+
+// una línea con los pendientes para la franja: «Pendientes (3): Banco · Web nueva · …»
+export function franjaPendientes(ps: readonly string[], ancho = 160): string | null {
+  if (!ps.length) return null
+  let t = `Pendientes (${ps.length}): ` + ps.map(p => p.replace(/:.*$/, '')).join(' · ')
+  if (t.length > ancho) t = t.slice(0, ancho - 1).trimEnd() + '…'
+  return t
+}
+
+// lo que /parad (o escribir «parad») le pide al modelo
+export function instruccionesParad(e: Estado, ahora: number, extra: string): string {
+  const r = resumenLimites(e, ahora)
+  const linea = 'Parado y guardado. ' + (r ?? 'Límites: sin datos aún.')
+  const mas = extra.trim()
+  return [
+    'parad: para YA todo lo que esté en marcha y guarda el progreso. Sin informe de lo hecho.',
+    '1. Detén todos los agentes y tareas en segundo plano de esta sesión (TaskStop con el id de cada uno; a un agente con el que hablas por SendMessage, dile que pare).',
+    '2. Guarda el progreso de lo que estaba a medias: nota wip-<proyecto>.md (o la que uses para retomar), work_state si lo usas, y commit local si procede (nunca push ni force).',
+    ...(mas ? ['3. Además: ' + mas] : []),
+    `${mas ? '4' : '3'}. Responde con UNA sola línea, exactamente: «${linea}»`,
+  ].join('\n')
+}
+
+// ---------- lectura ----------
+async function leer($: EngineInterface, op: { pendientes: string }, rs?: readonly SessionRateLimit[]) {
+  try {
+    const ruta = await rutaPendientes($, op.pendientes)
+    let lista: string[] = []
+    try {
+      lista = leerPendientes(await $.fs.read(ruta))
+    } catch {
+      // sin archivo: la sección no sale
+    }
+    await update($, pendientes, () => lista)
+  } catch {
+    // nada
+  }
+  try {
+    const u = await $.session.usage()
+    const lista = rs ?? u.rateLimits
+    if (lista.length) {
+      await update($, estado, () => ({ cinco: ventana(lista, 'five_hour'), semana: ventana(lista, 'seven_day') }))
+      const e = await read($, estado)
+      void guardarEstado($, e)
+      void avisar($, e)
+    }
+    await update($, contexto, c => ({
+      tokens: u.context.tokens ?? c.tokens,
+      ventana: u.context.window ?? c.ventana,
+      pct: u.context.percent ?? c.pct,
+    }))
+  } catch {
+    // sin datos de uso en este entorno
+  }
 }
 
 async function abrir($: EngineInterface) {
@@ -207,22 +315,48 @@ async function abrir($: EngineInterface) {
 }
 
 async function texto($: EngineInterface) {
-  return lineas(await read($, estado), await read($, contexto), await read($, pasos), await $.clock.now())
+  return lineas(await read($, estado), await read($, contexto), await read($, pasos), await $.clock.now(), await read($, pendientes))
 }
 
-export const register: Register = on => {
+export const esParad = (t: string) => /^\s*parad[\s.!¡]*$/i.test(t)
+
+export const register: Register = (on, options) => {
+  const op = {
+    pendientes: typeof options.pendientes === 'string' ? options.pendientes : '',
+    alParar: typeof options.alParar === 'string' ? options.alParar : '',
+  }
+
   on('session.start', async ($, e, next) => {
     await $.command
-      .register({ name: 'limites', description: 'Límites y su renovación. «/limites semana» o «/limites 5h»: aviso por Telegram cuando se renueve' })
+      .register({
+        name: 'toolkit',
+        aliases: ['limites'],
+        description: 'Pendientes, límites y su renovación. «/toolkit semana» o «/toolkit 5h»: aviso por Telegram cuando se renueve',
+        argumentHint: '[semana|5h]',
+      })
+      .catch(() => undefined)
+    await $.command
+      .register({ name: 'parad', description: 'Para todo (también agentes), guarda el progreso y dice en una línea cómo van los límites', immediate: true })
       .catch(() => undefined)
     void abrir($)
-    void leer($)
+    void leer($, op)
     return next(e)
   })
 
-  // con la terminal estrecha el panel no se dibuja al empezar: el primer mensaje que escribes lo abre a cualquier ancho
+  on('turn.start', async ($, e, next) => {
+    if (e.agentId === undefined) turno = e.turnId
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
   on('prompt.submit', async ($, e, next) => {
+    // con la terminal estrecha el panel no se dibuja al empezar: el primer mensaje que escribes lo abre a cualquier ancho
     if (!e.isMeta && !e.turnId) await abrir($)
+    // escribir «parad» a secas hace lo mismo que /parad
+    if (!e.command && !e.isMeta && esParad(e.text)) {
+      await leer($, op)
+      const inst = instruccionesParad(await read($, estado), await $.clock.now(), op.alParar)
+      return next({ ...e, context: [...(e.context ?? []), inst] })
+    }
     return next(e)
   }).catch(($, e, next) => next(e))
 
@@ -233,7 +367,7 @@ export const register: Register = on => {
   })
 
   on('session.measure', async ($, e, next) => {
-    if (e.changed.includes('rateLimits')) await leer($, e.rateLimits)
+    if (e.changed.includes('rateLimits')) await leer($, op, e.rateLimits)
     return next(e)
   })
 
@@ -260,38 +394,54 @@ export const register: Register = on => {
         salida: u.output_tokens ?? 0,
       }
       await update($, pasos, l => [...l, p].slice(-300))
-      if (!e.agentId) await leer($)
+      if (!e.agentId) await leer($, op)
     }
     return r
   })
 
-  on('command.run', { command: 'limites' }, async ($, e) => {
-    // «/limites semana» o «/limites 5h»: aviso por Telegram cuando se renueve esa ventana, aunque no esté al 100 %
+  on('command.run', { command: 'toolkit' }, async ($, e) => {
+    // «/toolkit semana» o «/toolkit 5h»: aviso por Telegram cuando se renueve esa ventana, aunque no esté al 100 %
     const pide = e.args.trim().toLowerCase()
     if (pide) {
-      await leer($)
+      await leer($, op)
       const s = await read($, estado)
       const v = /^sem/.test(pide) ? s.semana : /^5/.test(pide) ? s.cinco : undefined
-      if (v === undefined) return { text: 'Usa /limites semana o /limites 5h' }
+      if (v === undefined) return { text: 'Usa /toolkit semana o /toolkit 5h' }
       const t = v?.reset ? Date.parse(v.reset) : NaN
-      if (isNaN(t)) return { text: 'Límites: aún no hay hora de renovación (sale tras la primera respuesta de Claude)' }
-      return { text: (await programar($, t, true)) ?? 'Límites: ya estaba programado' }
+      if (isNaN(t)) return { text: 'Toolkit: aún no hay hora de renovación (sale tras la primera respuesta de Claude)' }
+      return { text: (await programar($, t, true)) ?? 'Toolkit: ya estaba programado' }
     }
     await update($, cerrado, () => false)
-    await leer($)
+    await leer($, op)
     await abrir($)
     return { text: (await texto($)).join('\n') }
   })
 
+  // /parad: corta el turno en marcha y pide al modelo que pare los agentes, guarde y conteste en una línea
+  on('command.run', { command: 'parad' }, async ($, e) => {
+    if (turno) await $.turn.abort({ turnId: turno }).catch(() => undefined)
+    turno = undefined
+    await leer($, op)
+    const inst = instruccionesParad(await read($, estado), await $.clock.now(), op.alParar)
+    await $.prompt.submit({ text: inst, asUser: true, consent: 'Typed /parad' })
+    return { text: 'Toolkit: parando todo y guardando…', isTextDisplayOnly: true }
+  })
+
   // franja sobre el prompt, a cualquier ancho, mientras el panel no se ve
-  // (terminal estrecha al empezar, o cerrado a mano)
+  // (terminal estrecha al empezar, o cerrado a mano): pendientes arriba, límites debajo
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey) return next(e)
     if ((await $.ui.panes()).find(p => p.id === PANEL)?.isPlaced) return next(e)
+    const p = franjaPendientes(await read($, pendientes))
     const t = franja(await read($, estado), await $.clock.now())
-    if (!t) return next(e)
-    const { Text } = $.ui.resolve(e)
-    return <Text dimColor>{t}</Text>
+    if (!p && !t) return next(e)
+    const { Box, Text } = $.ui.resolve(e)
+    return (
+      <Box flexDirection="column">
+        {p ? <Text>{p}</Text> : null}
+        {t ? <Text dimColor>{t}</Text> : null}
+      </Box>
+    )
   })
 
   on('ui.render', { component: 'Pane', requestId: PANEL }, async ($, e) => {
@@ -300,7 +450,7 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column">
         {ls.map(l => (
-          <Text dimColor={l.startsWith('  se renueva') || l.startsWith('  hora')}>{l || ' '}</Text>
+          <Text bold={l.startsWith('Pendientes (')} dimColor={l.startsWith('  se renueva') || l.startsWith('  hora')}>{l || ' '}</Text>
         ))}
       </Box>
     )

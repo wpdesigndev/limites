@@ -1,7 +1,21 @@
 {
-  "name": "limites",
-  "version": "0.5.0",
-  "description": "Panel que se abre solo al empezar: límites de 5 h y semanal con su hora de renovación, contexto, última petición, consumo por agente y estado de la caché (/limites). Si llegas al límite, programa solo el aviso por Telegram de la renovación (opcional, con ~/.claude/limites-aviso.json); «/limites semana» o «/limites 5h» lo programa a mano.",
+  "name": "toolkit",
+  "version": "0.6.0",
+  "description": "Panel y franja con tus tareas pendientes arriba del todo, los límites de 5 h y semanal con su hora de renovación, contexto, última petición, consumo por agente y caché (/toolkit, también /limites). /parad (o escribir «parad») para todo, guarda el progreso y dice en una línea el % gastado y cuándo se renueva cada límite. Aviso opcional por Telegram al renovarse un límite.",
   "author": { "name": "GMETI" },
-  "types": "./types/index.d.ts"
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "pendientes": {
+      "type": "string",
+      "title": "Archivo de pendientes",
+      "description": "Ruta del archivo .md con la lista de pendientes (vacío = ~/.claude/pendientes.md). Si no existe, la sección no sale.",
+      "default": ""
+    },
+    "alParar": {
+      "type": "string",
+      "title": "Al parar, además",
+      "description": "Instrucciones extra para /parad (p. ej. un comando que respalde tu memoria). Vacío = nada extra.",
+      "default": ""
+    }
+  }
 }

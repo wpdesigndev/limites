@@ -6,11 +6,12 @@ export type Paso = { t: number; agente: string; tipo: string; modelo: string; en
 
 declare module 'claude-code' {
   interface PluginState {
-    limites: {
+    toolkit: {
       estado: Shaped<Estado>
       contexto: Shaped<Contexto>
       pasos: Shaped<Paso[]>
       cerrado: Shaped<boolean>
+      pendientes: Shaped<string[]>
     }
   }
 }
