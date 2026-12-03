@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { cuando, lineas, ttlMin, corto, franja, horaAviso, moverAviso, leerPendientes, franjaPendientes, instruccionesParad, esParad, instruccionesRevisar, instruccionesPendientes } from '../hooks/register.tsx'
+import { cuando, lineas, ttlMin, corto, franja, horaAviso, moverAviso, leerPendientes, franjaPendientes, instruccionesParad, esParad, instruccionesRevisar, instruccionesPendientes, bloqueLimites, bloqueTokens } from '../hooks/register.tsx'
 
 const AHORA = Date.parse('2030-01-01T10:00:00')
 const SIN = { tokens: 0, ventana: 0, pct: 0 }
@@ -13,13 +13,13 @@ test('dice la hora y lo que falta', () => {
 test('arma las líneas de los límites', () => {
   const ls = lineas({ cinco: { pct: 40.4, reset: '2030-01-01T12:00:00' }, semana: { pct: 61, reset: null } }, SIN, [], AHORA)
   expect(ls[0]).toBe('Comandos:')
-  expect(ls[4]).toBe('')
-  expect(ls[5]).toBe('Límites:')
-  expect(ls[6]).toBe('Límite de 5 h: 40 % usado')
-  expect(ls[7]).toBe('  se renueva hoy a las 12:00 (en 2 h 0 min)')
-  expect(ls[8]).toBe('')
-  expect(ls[9]).toBe('Límite semanal: 61 % usado')
-  expect(ls[10]).toBe('  hora de renovación: sin dato')
+  expect(ls[6]).toBe('')
+  expect(ls[7]).toBe('Límites:')
+  expect(ls[8]).toBe('Límite de 5 h: 40 % usado')
+  expect(ls[9]).toBe('  se renueva hoy a las 12:00 (en 2 h 0 min)')
+  expect(ls[10]).toBe('')
+  expect(ls[11]).toBe('Límite semanal: 61 % usado')
+  expect(ls[12]).toBe('  hora de renovación: sin dato')
   expect(lineas({ cinco: null, semana: null }, SIN, [], AHORA).at(-1)).toMatch(/Aún no hay datos/)
 })
 
@@ -100,9 +100,9 @@ test('pendientes: lista numerada simple, viñetas y archivo vacío', () => {
 test('panel: pendientes arriba del todo', () => {
   const ls = lineas({ cinco: { pct: 10, reset: null }, semana: null }, SIN, [], AHORA, ['Uno', 'Dos'])
   expect(ls[0]).toBe('Comandos:')
-  expect(ls.slice(4, 9)).toEqual(['', 'Pendientes (2):', '  1. Uno', '  2. Dos', ''])
-  expect(ls[9]).toBe('Límites:')
-  expect(ls[10]).toBe('Límite de 5 h: 10 % usado')
+  expect(ls.slice(6, 11)).toEqual(['', 'Pendientes (2):', '  1. Uno', '  2. Dos', ''])
+  expect(ls[11]).toBe('Límites:')
+  expect(ls[12]).toBe('Límite de 5 h: 10 % usado')
   expect(franjaPendientes(['Uno: con detalle', 'Dos'])).toBe('Pendientes (2): Uno · Dos')
   expect(franjaPendientes([])).toBe(null)
 })
@@ -125,9 +125,24 @@ test('revisar y pendientes: instrucciones', () => {
   expect(r).toContain('ESPECIALISTA')
   expect(r).toContain('6. Arregla')
   expect(instruccionesRevisar('', 'mira X')).toContain('6. Además: mira X')
-  expect(instruccionesRevisar('', '')).toContain('el proyecto en el que estamos trabajando')
+  expect(instruccionesRevisar('', '')).toContain('TODOS los proyectos')
   expect(instruccionesPendientes('C:/p.md')).toContain('C:/p.md')
   const ls = lineas({ cinco: null, semana: null }, SIN, [], AHORA)
   expect(ls.slice(0, 4).join(' ')).toContain('/revisar')
   expect(ls[3]).toContain('/pendientes')
+})
+
+test('/limites y /tokens: sus bloques', () => {
+  const e = { cinco: { pct: 40.4, reset: '2030-01-01T12:00:00' }, semana: { pct: 61, reset: null } }
+  expect(bloqueLimites(e, AHORA)).toEqual(['Límite de 5 h: 40 % usado', '  se renueva hoy a las 12:00 (en 2 h 0 min)', 'Límite semanal: 61 % usado', '  hora de renovación: sin dato'])
+  expect(bloqueLimites({ cinco: null, semana: null }, AHORA)).toEqual([])
+  const ps = [{ t: AHORA - 60000, agente: 'principal', tipo: 'principal', modelo: 'claude-opus-5-5', entrada: 86000, cache: 98, salida: 700 }]
+  const t = bloqueTokens(e, { tokens: 86000, ventana: 1000000, pct: 8.6 }, ps, AHORA)
+  expect(t[0]).toBe('Contexto: 86 mil de 1,0 M tokens (9 %)')
+  expect(t[1]).toMatch(/^Caché: caliente/)
+  expect(t[2]).toBe('Última petición: Opus 5.5 · 86 mil de entrada · 98 % desde la caché')
+  expect(bloqueTokens(e, { tokens: 0, ventana: 0, pct: 0 }, [], AHORA)).toEqual([])
+  const ls = lineas(e, { tokens: 0, ventana: 0, pct: 0 }, [], AHORA)
+  expect(ls.slice(0, 6).join(' ')).toContain('/limites')
+  expect(ls[5]).toContain('/tokens')
 })

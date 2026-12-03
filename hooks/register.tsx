@@ -190,13 +190,41 @@ export const TIT_COMANDOS = 'Comandos:'
 // recordatorio fijo arriba de todo: los comandos del toolkit
 export const AYUDA_COMANDOS = [
   '  /parad (o escribir «parad»): para todo, también los agentes, guarda y dice el % y la renovación',
-  '  /revisar [proyecto]: revisa todo como especialista y que cuadre en los demás proyectos',
+  '  /revisar [proyecto]: revisa todo como especialista y que cuadre en los demás proyectos (sin proyecto: todos)',
   '  /pendientes: la lista de pendientes con la novedad de cada uno',
+  '  /limites: los límites de 5 h y semanal con su renovación',
+  '  /tokens: contexto, caché y última petición',
 ]
 export const TIT_LIMITES = 'Límites:'
 export const TIT_TOKENS = 'Tokens:'
 // títulos de sección: en amarillo y negrita en el panel
 export const esTitulo = (l: string) => l.startsWith('Pendientes (') || l === TIT_COMANDOS || l === TIT_LIMITES || l === TIT_TOKENS
+
+// las dos ventanas de límite, cada una con su renovación debajo (sangrada)
+export function bloqueLimites(e: Estado, ahora: number): string[] {
+  const out: string[] = []
+  for (const [nombre, v] of [['Límite de 5 h', e.cinco], ['Límite semanal', e.semana]] as const) {
+    if (!v) continue
+    out.push(`${nombre}: ${pct(v.pct)} usado`)
+    const cu = cuando(v.reset, ahora)
+    out.push(cu ? `  se renueva ${cu}` : '  hora de renovación: sin dato')
+  }
+  return out
+}
+
+// contexto, caché (justo después) y última petición
+export function bloqueTokens(e: Estado, c: Contexto, ps: readonly Paso[], ahora: number): string[] {
+  const out: string[] = []
+  const ult = [...ps].reverse().find(p => p.agente === 'principal')
+  if (c.ventana && ps.length) out.push(`Contexto: ${k(c.tokens)} de ${k(c.ventana)} tokens (${pct(c.pct)})`)
+  if (ult) {
+    const min = Math.floor((ahora - ult.t) / 60000)
+    const ttl = ttlMin(e)
+    out.push(`Caché: ${min < ttl ? 'caliente' : 'fría'} (última actividad hace ${plural(min, 'minuto', 'minutos')}; dura ${ttl} min)`)
+    out.push(`Última petición: ${corto(ult.modelo)} · ${k(ult.entrada)} de entrada · ${pct(ult.cache)} desde la caché`)
+  }
+  return out
+}
 
 export function lineas(e: Estado, c: Contexto, ps: readonly Paso[], ahora: number, pend: readonly string[] = []): string[] {
   const out: string[] = [TIT_COMANDOS, ...AYUDA_COMANDOS]
@@ -207,28 +235,13 @@ export function lineas(e: Estado, c: Contexto, ps: readonly Paso[], ahora: numbe
   let pegado = false
   const sec = () => { if (pegado) pegado = false; else if (out.length) out.push('') }
   const titulo = (t: string) => { sec(); out.push(t); pegado = true }
-  const una = (nombre: string, v: Ventana | null) => {
-    if (!v) return
-    sec()
-    out.push(`${nombre}: ${pct(v.pct)} usado`)
-    const cu = cuando(v.reset, ahora)
-    out.push(cu ? `  se renueva ${cu}` : '  hora de renovación: sin dato')
-  }
-  if (e.cinco || e.semana) titulo(TIT_LIMITES)
-  una('Límite de 5 h', e.cinco)
-  una('Límite semanal', e.semana)
+  const lim = bloqueLimites(e, ahora)
+  if (lim.length) titulo(TIT_LIMITES)
+  for (const l of lim) if (l.startsWith('  ')) out.push(l); else sec(), out.push(l)
 
-  const ult = [...ps].reverse().find(p => p.agente === 'principal')
-  if ((c.ventana && ps.length) || ult) titulo(TIT_TOKENS)
-  if (c.ventana && ps.length) sec(), out.push(`Contexto: ${k(c.tokens)} de ${k(c.ventana)} tokens (${pct(c.pct)})`)
-  // la caché justo después del contexto
-  if (ult) {
-    const min = Math.floor((ahora - ult.t) / 60000)
-    const ttl = ttlMin(e)
-    sec()
-    out.push(`Caché: ${min < ttl ? 'caliente' : 'fría'} (última actividad hace ${plural(min, 'minuto', 'minutos')}; dura ${ttl} min)`)
-  }
-  if (ult) sec(), out.push(`Última petición: ${corto(ult.modelo)} · ${k(ult.entrada)} de entrada · ${pct(ult.cache)} desde la caché`)
+  const tok = bloqueTokens(e, c, ps, ahora)
+  if (tok.length) titulo(TIT_TOKENS)
+  for (const l of tok) sec(), out.push(l)
 
   const grupos: Record<string, { tipo: string; modelo: string; n: number; ent: number; sal: number }> = {}
   for (const p of ps) {
@@ -292,7 +305,8 @@ export function instruccionesParad(e: Estado, ahora: number, extra: string): str
 
 // lo que /revisar le pide al modelo
 export function instruccionesRevisar(args: string, extra: string): string {
-  const que = args.trim() || 'el proyecto en el que estamos trabajando'
+  // sin proyecto = todos los proyectos, uno por uno
+  const que = args.trim() || 'TODOS los proyectos (sin proyecto = todos: sigue tu lista de proyectos y revísalos uno por uno)'
   const mas = extra.trim()
   return [
     `revisar: revisa TODO de ${que}, hasta el mínimo detalle.`,
@@ -384,9 +398,11 @@ export const register: Register = (on, options) => {
       .register({ name: 'parad', description: 'Para todo (también agentes), guarda el progreso y dice en una línea cómo van los límites', immediate: true })
       .catch(() => undefined)
     await $.command
-      .register({ name: 'revisar', description: 'Revisa todo como especialista, hasta el mínimo detalle, y que cuadre en los demás proyectos', argumentHint: '[proyecto|todos]' })
+      .register({ name: 'revisar', description: 'Revisa todo como especialista, hasta el mínimo detalle, y que cuadre en los demás proyectos (sin proyecto: todos)', argumentHint: '[proyecto]' })
       .catch(() => undefined)
     await $.command.register({ name: 'pendientes', description: 'La lista de pendientes con la novedad de cada uno' }).catch(() => undefined)
+    await $.command.register({ name: 'limites', description: 'Los límites de 5 h y semanal, con cuándo se renueva cada uno' }).catch(() => undefined)
+    await $.command.register({ name: 'tokens', description: 'Contexto, caché y última petición' }).catch(() => undefined)
     void abrir($)
     void leer($, op)
     return next(e)
@@ -484,6 +500,19 @@ export const register: Register = (on, options) => {
   on('command.run', { command: 'pendientes' }, async ($, e) => {
     await $.prompt.submit({ text: instruccionesPendientes(await rutaPendientes($, op.pendientes)), asUser: true, consent: 'Typed /pendientes' })
     return { text: 'Toolkit: mirando los pendientes…', isTextDisplayOnly: true }
+  })
+
+  // /limites y /tokens: solo se muestran, sin pasar por el modelo
+  on('command.run', { command: 'limites' }, async $ => {
+    await leer($, op)
+    const ls = bloqueLimites(await read($, estado), await $.clock.now())
+    return { text: ls.length ? [TIT_LIMITES, ...ls].join('\n') : 'Límites: aún no hay datos (salen tras la primera respuesta de Claude).', isTextDisplayOnly: true }
+  })
+
+  on('command.run', { command: 'tokens' }, async $ => {
+    await leer($, op)
+    const ls = bloqueTokens(await read($, estado), await read($, contexto), await read($, pasos), await $.clock.now())
+    return { text: ls.length ? [TIT_TOKENS, ...ls].join('\n') : 'Tokens: aún no hay datos (salen tras la primera respuesta de Claude).', isTextDisplayOnly: true }
   })
 
   // franja sobre el prompt, a cualquier ancho, mientras el panel no se ve

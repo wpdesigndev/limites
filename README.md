@@ -9,8 +9,10 @@ Mod para Claude Code. Te deja a la vista, sin escribir nada:
 Y añade tres comandos, que salen arriba del todo del panel en «Comandos»:
 
 - **/parad**: para todo lo que esté en marcha, guarda el progreso y te dice en una línea cómo van los límites.
-- **/revisar [proyecto]**: revisa todo hasta el mínimo detalle como especialista en la materia (web, iOS, WordPress, textos…) y comprueba que lo que se dice del proyecto cuadre en los demás. Instrucciones extra en la opción «Al revisar, además».
+- **/revisar [proyecto]**: revisa todo hasta el mínimo detalle como especialista en la materia (web, iOS, WordPress, textos…) y comprueba que lo que se dice del proyecto cuadre en los demás. Sin proyecto, revisa todos. Instrucciones extra en la opción «Al revisar, además».
 - **/pendientes**: muestra tu lista de pendientes con la novedad de cada punto.
+- **/limites**: los límites de 5 h y semanal, con cuándo se renueva cada uno.
+- **/tokens**: contexto, caché y última petición.
 
 ## Qué verás
 
@@ -82,4 +84,4 @@ El estado de los límites queda en `~/.claude/toolkit-estado.json` para que Clau
 
 ---
 
-**English:** Claude Code mod. Shows your pending tasks at the top (read from `~/.claude/pendientes.md` or a file you choose), your 5-hour and weekly usage limits and when each one resets, plus context, last request, per-agent usage and cache status. `/parad` (or just typing `parad`) stops everything, saves progress and answers in one line with usage and reset times. `/revisar [project]` reviews everything as a specialist and checks it matches across your other projects; `/pendientes` shows your pending list with today's news for each item. Optional: a Telegram message when a limit resets. Install with `/plugin install toolkit --marketplace wpdesigndev/toolkit`.
+**English:** Claude Code mod. Shows your pending tasks at the top (read from `~/.claude/pendientes.md` or a file you choose), your 5-hour and weekly usage limits and when each one resets, plus context, last request, per-agent usage and cache status. `/parad` (or just typing `parad`) stops everything, saves progress and answers in one line with usage and reset times. `/revisar [project]` reviews everything as a specialist and checks it matches across your other projects (no project = all of them); `/pendientes` shows your pending list with today's news for each item; `/limites` shows both usage limits with their reset times; `/tokens` shows context, cache and last request. Optional: a Telegram message when a limit resets. Install with `/plugin install toolkit --marketplace wpdesigndev/toolkit`.
