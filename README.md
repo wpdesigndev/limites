@@ -1,18 +1,22 @@
 # toolkit
 
-Mod para Claude Code (antes se llamaba **limites**). Te deja a la vista, sin escribir nada:
+Mod para Claude Code. Te deja a la vista, sin escribir nada:
 
 - **Tus tareas pendientes**, arriba del todo, leídas de un archivo tuyo cada vez que se refresca.
 - Cuánto llevas gastado de tus límites de 5 h y semanal y **a qué hora se renuevan**.
 - Contexto usado, última petición, consumo por agente y si la caché sigue caliente.
 
-Y añade **/parad**: para todo lo que esté en marcha, guarda el progreso y te dice en una línea cómo van los límites.
+Y añade tres comandos, que salen arriba del todo del panel en «Comandos»:
+
+- **/parad**: para todo lo que esté en marcha, guarda el progreso y te dice en una línea cómo van los límites.
+- **/revisar [proyecto]**: revisa todo hasta el mínimo detalle como especialista en la materia (web, iOS, WordPress, textos…) y comprueba que lo que se dice del proyecto cuadre en los demás. Instrucciones extra en la opción «Al revisar, además».
+- **/pendientes**: muestra tu lista de pendientes con la novedad de cada punto.
 
 ## Qué verás
 
 - Un panel que se abre solo al empezar la sesión (si la terminal es estrecha, sale con tu primer mensaje).
 - Una franja encima del cuadro de escribir, visible a cualquier ancho mientras el panel no se ve: los pendientes en una línea y los dos límites debajo.
-- `/toolkit` lo vuelve a abrir y lo escribe en el chat. `/limites` sigue funcionando igual.
+- `/toolkit` lo vuelve a abrir y lo escribe en el chat.
 
 ## Instalar
 
@@ -30,7 +34,6 @@ Desde una terminal normal:
 claude plugin install toolkit --marketplace wpdesigndev/toolkit
 ```
 
-Si tenías instalado `limites`, desinstálalo antes (`claude plugin uninstall limites`) para no tener los dos a la vez.
 
 ## Pendientes
 
@@ -66,7 +69,7 @@ Para activarlo:
 
 1. Crea un bot de Telegram con @BotFather y apunta su token y tu chat id.
 2. En Claude Code, pide a Claude: «crea una tarea en la nube de una sola vez, desactivada, que mande por Telegram “Ya se renovó tu límite de Claude” con curl a api.telegram.org» (con tu token y chat id). En el entorno de la nube, permite `api.telegram.org`. Apunta el id de la tarea (`trig_...`).
-3. Guarda ese id en `~/.claude/toolkit-aviso.json` (el antiguo `limites-aviso.json` también vale):
+3. Guarda ese id en `~/.claude/toolkit-aviso.json`:
    ```json
    { "tarea": "trig_..." }
    ```
@@ -75,8 +78,8 @@ Para activarlo:
 
 También puedes pedirlo antes de llegar al límite: `/toolkit semana` (aviso cuando se renueve la semana) o `/toolkit 5h` (cuando se renueve el de 5 h). Un aviso pedido para más tarde no se adelanta aunque luego se agote el de 5 h.
 
-El estado de los límites queda en `~/.claude/toolkit-estado.json` (y en `limites-estado.json`, por compatibilidad) para que Claude o tus scripts lo lean.
+El estado de los límites queda en `~/.claude/toolkit-estado.json` para que Claude o tus scripts lo lean.
 
 ---
 
-**English:** Claude Code mod (formerly *limites*). Shows your pending tasks at the top (read from `~/.claude/pendientes.md` or a file you choose), your 5-hour and weekly usage limits and when each one resets, plus context, last request, per-agent usage and cache status. `/parad` (or just typing `parad`) stops everything, saves progress and answers in one line with usage and reset times. `/limites` still works. Optional: a Telegram message when a limit resets. Install with `/plugin install toolkit --marketplace wpdesigndev/toolkit`.
+**English:** Claude Code mod. Shows your pending tasks at the top (read from `~/.claude/pendientes.md` or a file you choose), your 5-hour and weekly usage limits and when each one resets, plus context, last request, per-agent usage and cache status. `/parad` (or just typing `parad`) stops everything, saves progress and answers in one line with usage and reset times. `/revisar [project]` reviews everything as a specialist and checks it matches across your other projects; `/pendientes` shows your pending list with today's news for each item. Optional: a Telegram message when a limit resets. Install with `/plugin install toolkit --marketplace wpdesigndev/toolkit`.

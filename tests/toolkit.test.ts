@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { cuando, lineas, ttlMin, corto, franja, horaAviso, moverAviso, leerPendientes, franjaPendientes, instruccionesParad, esParad } from '../hooks/register.tsx'
+import { cuando, lineas, ttlMin, corto, franja, horaAviso, moverAviso, leerPendientes, franjaPendientes, instruccionesParad, esParad, instruccionesRevisar, instruccionesPendientes } from '../hooks/register.tsx'
 
 const AHORA = Date.parse('2030-01-01T10:00:00')
 const SIN = { tokens: 0, ventana: 0, pct: 0 }
@@ -12,14 +12,14 @@ test('dice la hora y lo que falta', () => {
 
 test('arma las líneas de los límites', () => {
   const ls = lineas({ cinco: { pct: 40.4, reset: '2030-01-01T12:00:00' }, semana: { pct: 61, reset: null } }, SIN, [], AHORA)
-  expect(ls[0]).toBe('Parad:')
-  expect(ls[3]).toBe('')
-  expect(ls[4]).toBe('Límites:')
-  expect(ls[5]).toBe('Límite de 5 h: 40 % usado')
-  expect(ls[6]).toBe('  se renueva hoy a las 12:00 (en 2 h 0 min)')
-  expect(ls[7]).toBe('')
-  expect(ls[8]).toBe('Límite semanal: 61 % usado')
-  expect(ls[9]).toBe('  hora de renovación: sin dato')
+  expect(ls[0]).toBe('Comandos:')
+  expect(ls[4]).toBe('')
+  expect(ls[5]).toBe('Límites:')
+  expect(ls[6]).toBe('Límite de 5 h: 40 % usado')
+  expect(ls[7]).toBe('  se renueva hoy a las 12:00 (en 2 h 0 min)')
+  expect(ls[8]).toBe('')
+  expect(ls[9]).toBe('Límite semanal: 61 % usado')
+  expect(ls[10]).toBe('  hora de renovación: sin dato')
   expect(lineas({ cinco: null, semana: null }, SIN, [], AHORA).at(-1)).toMatch(/Aún no hay datos/)
 })
 
@@ -99,10 +99,10 @@ test('pendientes: lista numerada simple, viñetas y archivo vacío', () => {
 
 test('panel: pendientes arriba del todo', () => {
   const ls = lineas({ cinco: { pct: 10, reset: null }, semana: null }, SIN, [], AHORA, ['Uno', 'Dos'])
-  expect(ls[0]).toBe('Parad:')
-  expect(ls.slice(3, 8)).toEqual(['', 'Pendientes (2):', '  1. Uno', '  2. Dos', ''])
-  expect(ls[8]).toBe('Límites:')
-  expect(ls[9]).toBe('Límite de 5 h: 10 % usado')
+  expect(ls[0]).toBe('Comandos:')
+  expect(ls.slice(4, 9)).toEqual(['', 'Pendientes (2):', '  1. Uno', '  2. Dos', ''])
+  expect(ls[9]).toBe('Límites:')
+  expect(ls[10]).toBe('Límite de 5 h: 10 % usado')
   expect(franjaPendientes(['Uno: con detalle', 'Dos'])).toBe('Pendientes (2): Uno · Dos')
   expect(franjaPendientes([])).toBe(null)
 })
@@ -117,4 +117,17 @@ test('parad: detecta la palabra y arma la línea con % y renovación', () => {
   expect(t).toContain('TaskStop')
   expect(t).toContain('«Parado y guardado. 5 h: 54 % (se renueva hoy a las 14:00) · Semana: 57 % (se renueva jue 3 a las 12:00)»')
   expect(instruccionesParad(e, ahora, 'ejecuta X')).toContain('3. Además: ejecuta X')
+})
+
+test('revisar y pendientes: instrucciones', () => {
+  const r = instruccionesRevisar('gmeti', '')
+  expect(r).toContain('revisa TODO de gmeti')
+  expect(r).toContain('ESPECIALISTA')
+  expect(r).toContain('6. Arregla')
+  expect(instruccionesRevisar('', 'mira X')).toContain('6. Además: mira X')
+  expect(instruccionesRevisar('', '')).toContain('el proyecto en el que estamos trabajando')
+  expect(instruccionesPendientes('C:/p.md')).toContain('C:/p.md')
+  const ls = lineas({ cinco: null, semana: null }, SIN, [], AHORA)
+  expect(ls.slice(0, 4).join(' ')).toContain('/revisar')
+  expect(ls[3]).toContain('/pendientes')
 })

@@ -2,8 +2,9 @@
 //   tus tareas pendientes arriba del todo, límites de 5 h y semanal con su hora de renovación,
 //   contexto, última petición, lo que gasta cada agente y si la caché sigue caliente.
 //   Si la terminal es estrecha al empezar, se abre con el primer mensaje que escribas.
-//   /toolkit (o /limites) lo vuelve a abrir y lo escribe en el chat.
+//   /toolkit lo vuelve a abrir y lo escribe en el chat.
 //   /parad (o escribir «parad») para todo, guarda el progreso y dice cómo van los límites.
+//   /revisar [proyecto] revisa todo como especialista; /pendientes muestra la lista con novedades.
 import { atom, read, update } from 'claude-code'
 import type { Register, EngineInterface, SessionRateLimit } from 'claude-code'
 import type { Estado, Contexto, Paso, Ventana } from '../types'
@@ -122,7 +123,7 @@ export function horaAviso(e: Estado, ahora: number): number | null {
 }
 
 // programa la tarea en la nube (RemoteTrigger) para 2 min después de la renovación.
-// El id de la tarea se lee de ~/.claude/toolkit-aviso.json (o del antiguo limites-aviso.json): { "tarea": "trig_..." }.
+// El id de la tarea se lee de ~/.claude/toolkit-aviso.json: { "tarea": "trig_..." }.
 // no adelantar un aviso ya programado para más tarde (p. ej. pedido a mano para la semana)
 export function moverAviso(armado: string | undefined, nuevo: string, ahora: number): boolean {
   if (armado === nuevo) return false
@@ -132,7 +133,7 @@ export function moverAviso(armado: string | undefined, nuevo: string, ahora: num
 
 async function idTarea($: EngineInterface): Promise<string> {
   const c = await casa($)
-  for (const f of ['toolkit-aviso.json', 'limites-aviso.json']) {
+  for (const f of ['toolkit-aviso.json']) {
     try {
       const t = (JSON.parse(await $.fs.read(`${c}/.claude/${f}`)) as { tarea?: string }).tarea
       if (t) return t
@@ -167,14 +168,13 @@ async function avisar($: EngineInterface, e: Estado) {
   }
 }
 
-// estado para que Claude (o una tarea) lo lea: toolkit-estado.json, y limites-estado.json por compatibilidad
+// estado para que Claude (o una tarea) lo lea: toolkit-estado.json
 async function guardarEstado($: EngineInterface, e: Estado) {
   try {
     const c = await casa($)
     if (!c) return
     const s = JSON.stringify(e)
     await $.fs.write(`${c}/.claude/toolkit-estado.json`, s)
-    await $.fs.write(`${c}/.claude/limites-estado.json`, s)
   } catch {
     // no se pudo escribir: no importa
   }
@@ -186,16 +186,20 @@ export function bloquePendientes(ps: readonly string[]): string[] {
   return [`Pendientes (${ps.length}):`, ...ps.map((p, i) => `  ${i + 1}. ${p}`)]
 }
 
-export const TIT_PARAD = 'Parad:'
-// recordatorio fijo arriba de todo: qué hace escribir «parad»
-export const AYUDA_PARAD = ['  escribe «parad» (o /parad): para todo, también los agentes, guarda', '  y responde en una línea con el % usado y cuándo se renueva cada límite']
+export const TIT_COMANDOS = 'Comandos:'
+// recordatorio fijo arriba de todo: los comandos del toolkit
+export const AYUDA_COMANDOS = [
+  '  /parad (o escribir «parad»): para todo, también los agentes, guarda y dice el % y la renovación',
+  '  /revisar [proyecto]: revisa todo como especialista y que cuadre en los demás proyectos',
+  '  /pendientes: la lista de pendientes con la novedad de cada uno',
+]
 export const TIT_LIMITES = 'Límites:'
 export const TIT_TOKENS = 'Tokens:'
 // títulos de sección: en amarillo y negrita en el panel
-export const esTitulo = (l: string) => l.startsWith('Pendientes (') || l === TIT_PARAD || l === TIT_LIMITES || l === TIT_TOKENS
+export const esTitulo = (l: string) => l.startsWith('Pendientes (') || l === TIT_COMANDOS || l === TIT_LIMITES || l === TIT_TOKENS
 
 export function lineas(e: Estado, c: Contexto, ps: readonly Paso[], ahora: number, pend: readonly string[] = []): string[] {
-  const out: string[] = [TIT_PARAD, ...AYUDA_PARAD]
+  const out: string[] = [TIT_COMANDOS, ...AYUDA_COMANDOS]
   const bp = bloquePendientes(pend)
   if (bp.length) out.push('', ...bp)
   // línea en blanco entre secciones para leerlo bien
@@ -286,6 +290,31 @@ export function instruccionesParad(e: Estado, ahora: number, extra: string): str
   ].join('\n')
 }
 
+// lo que /revisar le pide al modelo
+export function instruccionesRevisar(args: string, extra: string): string {
+  const que = args.trim() || 'el proyecto en el que estamos trabajando'
+  const mas = extra.trim()
+  return [
+    `revisar: revisa TODO de ${que}, hasta el mínimo detalle.`,
+    '1. Hazlo como ESPECIALISTA en la materia de lo que revisas (web: desarrollo web, UX, accesibilidad, SEO y rendimiento; app iOS: iOS y normas de Apple; plugin o tema de WordPress: revisor de WordPress.org; textos: corrector; contabilidad: contador; seguridad: auditor). Usa las skills que toquen.',
+    '2. Busca errores: código, consola, enlaces rotos, móvil estrecho, traducciones en todos los idiomas, capturas por idioma a tamaño real, metadatos y SEO, textos legales, FAQ, versión y changelog. Con scripts y pocos tokens.',
+    '3. Comprueba la información contra su fuente de verdad (repo, precios, funciones, versión actual).',
+    '4. Coherencia: lo que se dice de este proyecto en los OTROS proyectos y sitios (webs, fichas, tiendas, README, redes) tiene que estar igual y al día; apunta dónde hay algo viejo o distinto.',
+    '5. Repos: git status limpio y al día con su remoto.',
+    ...(mas ? ['6. Además: ' + mas] : []),
+    `${mas ? '7' : '6'}. Arregla lo seguro (subiendo versión, probando y con el procedimiento de cada proyecto), pregunta lo dudoso y termina con un informe corto: qué se encontró, qué se arregló y dónde, y qué queda.`,
+  ].join('\n')
+}
+
+// lo que /pendientes le pide al modelo
+export function instruccionesPendientes(ruta: string): string {
+  return [
+    `pendientes: muestra la lista de pendientes del archivo ${ruta} (solo esa lista, nada de otras notas).`,
+    '1. Si es rápido, mira la novedad de hoy de cada punto; si no, usa lo último anotado.',
+    '2. Responde solo con la lista, en el formato que indica el archivo (mismos nombres, orden y estilo), con una frase de novedad por punto.',
+  ].join('\n')
+}
+
 // ---------- lectura ----------
 async function leer($: EngineInterface, op: { pendientes: string }, rs?: readonly SessionRateLimit[]) {
   try {
@@ -340,13 +369,13 @@ export const register: Register = (on, options) => {
   const op = {
     pendientes: typeof options.pendientes === 'string' ? options.pendientes : '',
     alParar: typeof options.alParar === 'string' ? options.alParar : '',
+    alRevisar: typeof options.alRevisar === 'string' ? options.alRevisar : '',
   }
 
   on('session.start', async ($, e, next) => {
     await $.command
       .register({
         name: 'toolkit',
-        aliases: ['limites'],
         description: 'Pendientes, límites y su renovación. «/toolkit semana» o «/toolkit 5h»: aviso por Telegram cuando se renueve',
         argumentHint: '[semana|5h]',
       })
@@ -356,6 +385,14 @@ export const register: Register = (on, options) => {
       .catch(() => undefined)
     void abrir($)
     void leer($, op)
+    return next(e)
+  })
+
+  on('session.start', async ($, e, next) => {
+    await $.command
+      .register({ name: 'revisar', description: 'Revisa todo como especialista, hasta el mínimo detalle, y que cuadre en los demás proyectos', argumentHint: '[proyecto|todos]' })
+      .catch(() => undefined)
+    await $.command.register({ name: 'pendientes', description: 'La lista de pendientes con la novedad de cada uno' }).catch(() => undefined)
     return next(e)
   })
 
@@ -441,6 +478,16 @@ export const register: Register = (on, options) => {
     const inst = instruccionesParad(await read($, estado), await $.clock.now(), op.alParar)
     await $.prompt.submit({ text: inst, asUser: true, consent: 'Typed /parad' })
     return { text: 'Toolkit: parando todo y guardando…', isTextDisplayOnly: true }
+  })
+
+  on('command.run', { command: 'revisar' }, async ($, e) => {
+    await $.prompt.submit({ text: instruccionesRevisar(e.args, op.alRevisar), asUser: true, consent: 'Typed /revisar' })
+    return { text: 'Toolkit: revisando…', isTextDisplayOnly: true }
+  })
+
+  on('command.run', { command: 'pendientes' }, async ($, e) => {
+    await $.prompt.submit({ text: instruccionesPendientes(await rutaPendientes($, op.pendientes)), asUser: true, consent: 'Typed /pendientes' })
+    return { text: 'Toolkit: mirando los pendientes…', isTextDisplayOnly: true }
   })
 
   // franja sobre el prompt, a cualquier ancho, mientras el panel no se ve
