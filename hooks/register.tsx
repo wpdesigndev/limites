@@ -383,16 +383,12 @@ export const register: Register = (on, options) => {
     await $.command
       .register({ name: 'parad', description: 'Para todo (también agentes), guarda el progreso y dice en una línea cómo van los límites', immediate: true })
       .catch(() => undefined)
-    void abrir($)
-    void leer($, op)
-    return next(e)
-  })
-
-  on('session.start', async ($, e, next) => {
     await $.command
       .register({ name: 'revisar', description: 'Revisa todo como especialista, hasta el mínimo detalle, y que cuadre en los demás proyectos', argumentHint: '[proyecto|todos]' })
       .catch(() => undefined)
     await $.command.register({ name: 'pendientes', description: 'La lista de pendientes con la novedad de cada uno' }).catch(() => undefined)
+    void abrir($)
+    void leer($, op)
     return next(e)
   })
 
