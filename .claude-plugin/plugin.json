@@ -1,7 +1,7 @@
 {
   "name": "toolkit",
   "version": "0.7.0",
-  "description": "Panel y franja con tus tareas pendientes arriba del todo, los límites de 5 h y semanal con su hora de renovación, contexto, última petición, consumo por agente y caché (/toolkit). /parad (o escribir «parad») para todo, guarda el progreso y dice en una línea el % gastado y cuándo se renueva cada límite. /revisar [proyecto] revisa todo como especialista y que cuadre en los demás proyectos; /pendientes muestra la lista con la novedad de cada punto. Arriba del panel, «Comandos» con los tres. Aviso opcional por Telegram al renovarse un límite.",
+  "description": "Panel con «Comandos» y tus pendientes arriba, los límites de 5 h y semanal con su hora de renovación, contexto, consumo por agente y caché (/toolkit). /parad para todo y guarda; /revisar [proyecto] revisa todo como especialista y que cuadre en los demás proyectos; /pendientes muestra la lista con la novedad de cada punto. Aviso opcional por Telegram al renovarse un límite.",
   "author": {
     "name": "GMETI"
   },
