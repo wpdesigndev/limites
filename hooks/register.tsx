@@ -192,8 +192,6 @@ export const AYUDA_COMANDOS = [
   '  /parad (o escribir «parad»): para todo, también los agentes, guarda y dice el % y la renovación',
   '  /revisar [proyecto]: revisa todo como especialista y que cuadre en los demás proyectos (sin proyecto: todos)',
   '  /pendientes: la lista de pendientes con la novedad de cada uno',
-  '  /limites: los límites de 5 h y semanal con su renovación',
-  '  /tokens: contexto, caché y última petición',
 ]
 export const TIT_LIMITES = 'Límites:'
 export const TIT_TOKENS = 'Tokens:'
