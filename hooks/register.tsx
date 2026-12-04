@@ -196,6 +196,22 @@ export const AYUDA_COMANDOS = [
 export const TIT_LIMITES = 'Límites:'
 export const TIT_TOKENS = 'Tokens:'
 // títulos de sección: en amarillo y negrita en el panel
+// 0.8.2 (jefe: «la cifra del % de los límites en rojo, para distinguirlos de un tirón, igual que el % del contexto y los minutos
+// de la caché»): la línea se parte en trozos y las cifras van en rojo
+export function trozos(l: string): { t: string; rojo: boolean }[] {
+  if (!/^(Límite|Contexto|Caché|Límites ·)/.test(l)) return [{ t: l, rojo: false }]
+  const re = l.startsWith('Caché') ? /\d+ minutos?/g : /\d+(?:[.,]\d+)? %/g
+  const out: { t: string; rojo: boolean }[] = []
+  let i = 0
+  for (const m of l.matchAll(re)) {
+    if (m.index! > i) out.push({ t: l.slice(i, m.index), rojo: false })
+    out.push({ t: m[0], rojo: true })
+    i = m.index! + m[0].length
+  }
+  if (i < l.length) out.push({ t: l.slice(i), rojo: false })
+  return out
+}
+
 export const esTitulo = (l: string) => l.startsWith('Pendientes (') || l === TIT_COMANDOS || l === TIT_LIMITES || l === TIT_TOKENS
 
 // las dos ventanas de límite, cada una con su renovación debajo (sangrada)
@@ -525,7 +541,11 @@ export const register: Register = (on, options) => {
     return (
       <Box flexDirection="column">
         {p ? <Text>{p}</Text> : null}
-        {t ? <Text dimColor>{t}</Text> : null}
+        {t ? (
+          <Box flexDirection="row">
+            {trozos(t).map(z => (z.rojo ? <Text color="text-danger" weight="bold">{z.t}</Text> : <Text dimColor>{z.t}</Text>))}
+          </Box>
+        ) : null}
       </Box>
     )
   })
@@ -535,9 +555,16 @@ export const register: Register = (on, options) => {
     const ls = await texto($)
     return (
       <Box flexDirection="column">
-        {ls.map(l => (
-          <Text weight={esTitulo(l) ? 'bold' : undefined} color={esTitulo(l) ? 'text-warning' : undefined} dimColor={l.startsWith('  se renueva') || l.startsWith('  hora')}>{l || ' '}</Text>
-        ))}
+        {ls.map(l => {
+          const zs = trozos(l)
+          if (zs.length > 1)
+            return (
+              <Box flexDirection="row">
+                {zs.map(z => (z.rojo ? <Text color="text-danger" weight="bold">{z.t}</Text> : <Text>{z.t}</Text>))}
+              </Box>
+            )
+          return <Text weight={esTitulo(l) ? 'bold' : undefined} color={esTitulo(l) ? 'text-warning' : undefined} dimColor={l.startsWith('  se renueva') || l.startsWith('  hora')}>{l || ' '}</Text>
+        })}
       </Box>
     )
   })

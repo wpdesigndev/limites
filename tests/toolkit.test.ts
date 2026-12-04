@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { cuando, lineas, ttlMin, corto, franja, horaAviso, moverAviso, leerPendientes, franjaPendientes, instruccionesParad, esParad, instruccionesRevisar, instruccionesPendientes, bloqueLimites, bloqueTokens } from '../hooks/register.tsx'
+import { trozos, cuando, lineas, ttlMin, corto, franja, horaAviso, moverAviso, leerPendientes, franjaPendientes, instruccionesParad, esParad, instruccionesRevisar, instruccionesPendientes, bloqueLimites, bloqueTokens } from '../hooks/register.tsx'
 
 const AHORA = Date.parse('2030-01-01T10:00:00')
 const SIN = { tokens: 0, ventana: 0, pct: 0 }
@@ -145,4 +145,12 @@ test('/limites y /tokens: sus bloques', () => {
   const ls = lineas(e, { tokens: 0, ventana: 0, pct: 0 }, [], AHORA)
   expect(ls.join(" ")).not.toContain("/limites")
   expect(ls.join(" ")).not.toContain("/tokens")
+})
+
+test('cifras en rojo', () => {
+  expect(trozos('Límite de 5 h: 40 % usado').map(z => z.rojo)).toEqual([false, true, false])
+  expect(trozos('Contexto: 86 mil de 1 M tokens (9 %)').filter(z => z.rojo).map(z => z.t)).toHaveLength(1)
+  expect(trozos('Caché: caliente (última actividad hace 3 minutos; dura 60 min)').filter(z => z.rojo).map(z => z.t)).toEqual(['3 minutos'])
+  expect(trozos('Límites · 5 h: 63 % (se renueva hoy a las 18:50) · Semana: 10 %').filter(z => z.rojo).map(z => z.t)).toHaveLength(2)
+  expect(trozos('Última petición: Opus 5.5 · 98 % desde la caché')).toHaveLength(1)
 })
