@@ -542,9 +542,7 @@ export const register: Register = (on, options) => {
       <Box flexDirection="column">
         {p ? <Text>{p}</Text> : null}
         {t ? (
-          <Box flexDirection="row">
-            {trozos(t).map(z => (z.rojo ? <Text color="text-danger" weight="bold">{z.t}</Text> : <Text dimColor>{z.t}</Text>))}
-          </Box>
+          <Text dimColor>{trozos(t).map(z => (z.rojo ? <Text color="text-danger" weight="bold" dimColor={false}>{z.t}</Text> : z.t))}</Text>
         ) : null}
       </Box>
     )
@@ -558,11 +556,9 @@ export const register: Register = (on, options) => {
         {ls.map(l => {
           const zs = trozos(l)
           if (zs.length > 1)
-            return (
-              <Box flexDirection="row">
-                {zs.map(z => (z.rojo ? <Text color="text-danger" weight="bold">{z.t}</Text> : <Text>{z.t}</Text>))}
-              </Box>
-            )
+            // 0.8.3 (jefe: «en Caché lo pusiste mal»): en una fila de cajas cada trozo se partía aparte y el rojo caía en otro sitio;
+            // ahora es una sola frase con las cifras en rojo dentro
+            return <Text>{zs.map(z => (z.rojo ? <Text color="text-danger" weight="bold">{z.t}</Text> : z.t))}</Text>
           return <Text weight={esTitulo(l) ? 'bold' : undefined} color={esTitulo(l) ? 'text-warning' : undefined} dimColor={l.startsWith('  se renueva') || l.startsWith('  hora')}>{l || ' '}</Text>
         })}
       </Box>
