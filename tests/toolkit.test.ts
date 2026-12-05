@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { trozos, cuando, lineas, ttlMin, corto, franja, horaAviso, moverAviso, leerPendientes, franjaPendientes, instruccionesParad, esParad, instruccionesRevisar, instruccionesPendientes, bloqueLimites, bloqueTokens } from '../hooks/register.tsx'
+import { trozos, cuando, lineas, ttlMin, corto, franja, horaAviso, moverAviso, leerPendientes, franjaPendientes, instruccionesParad, esParad, instruccionesRevisar, instruccionesPendientes, bloqueLimites, bloqueTokens, correoDe, esTitulo } from '../hooks/register.tsx'
 
 const AHORA = Date.parse('2030-01-01T10:00:00')
 const SIN = { tokens: 0, ventana: 0, pct: 0 }
@@ -153,4 +153,15 @@ test('cifras en rojo', () => {
   expect(trozos('Caché: caliente (última actividad hace 3 minutos; dura 60 min)').filter(z => z.rojo).map(z => z.t)).toEqual(['3 minutos'])
   expect(trozos('Límites · 5 h: 63 % (se renueva hoy a las 18:50) · Semana: 10 %').filter(z => z.rojo).map(z => z.t)).toHaveLength(2)
   expect(trozos('Última petición: Opus 5.5 · 98 % desde la caché')).toHaveLength(1)
+})
+
+test('la cuenta abierta sale primero, antes de «Comandos»', () => {
+  expect(correoDe("The user's email address is ana.perez@ejemplo.com. Use it only…")).toBe('ana.perez@ejemplo.com')
+  expect(correoDe('sin correo')).toBe('')
+  const ls = lineas({ cinco: null, semana: null }, SIN, [], AHORA, [], 'ana@ejemplo.com')
+  expect(ls[0]).toBe('Cuenta: ana@ejemplo.com')
+  expect(ls[1]).toBe('')
+  expect(ls[2]).toBe('Comandos:')
+  expect(esTitulo(ls[0]!)).toBe(true)
+  expect(lineas({ cinco: null, semana: null }, SIN, [], AHORA)[0]).toBe('Comandos:')
 })

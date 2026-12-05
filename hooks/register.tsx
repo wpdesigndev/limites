@@ -17,6 +17,8 @@ const pasos = atom({ plugin: 'toolkit', key: 'pasos' } as const, [], { shape: 'p
 // la persona cerró el panel a mano en esta sesión: no se vuelve a abrir solo
 const cerrado = atom({ plugin: 'toolkit', key: 'cerrado' } as const, false, { shape: 'cerrado-1' })
 const pendientes = atom({ plugin: 'toolkit', key: 'pendientes' } as const, [], { shape: 'pendientes-1' })
+// 0.9.0 (jefe: «el correo de la cuenta abierta, para saber qué cuenta estoy usando si uso varias»)
+const cuenta = atom({ plugin: 'toolkit', key: 'cuenta' } as const, '', { shape: 'cuenta-1' })
 const tipos: Record<string, string> = {}
 // el turno de la conversación principal en marcha (para que /parad lo corte)
 let turno: string | undefined
@@ -187,6 +189,9 @@ export function bloquePendientes(ps: readonly string[]): string[] {
 }
 
 export const TIT_COMANDOS = 'Comandos:'
+export const TIT_CUENTA = 'Cuenta: '
+// saca el correo del texto del bloque userEmail del contexto («The user's email address is x@y.»)
+export const correoDe = (t: string) => /[^\s@<>()]+@[^\s@<>()]+\.[A-Za-z]{2,}/.exec(t)?.[0] ?? ''
 // recordatorio fijo arriba de todo: los comandos del toolkit
 export const AYUDA_COMANDOS = [
   '  /parad (o escribir «parad»): para todo, también los agentes, guarda y dice el % y la renovación',
@@ -212,7 +217,7 @@ export function trozos(l: string): { t: string; rojo: boolean }[] {
   return out
 }
 
-export const esTitulo = (l: string) => l.startsWith('Pendientes (') || l === TIT_COMANDOS || l === TIT_LIMITES || l === TIT_TOKENS
+export const esTitulo = (l: string) => l.startsWith(TIT_CUENTA) || l.startsWith('Pendientes (') || l === TIT_COMANDOS || l === TIT_LIMITES || l === TIT_TOKENS
 
 // las dos ventanas de límite, cada una con su renovación debajo (sangrada)
 export function bloqueLimites(e: Estado, ahora: number): string[] {
@@ -240,8 +245,8 @@ export function bloqueTokens(e: Estado, c: Contexto, ps: readonly Paso[], ahora:
   return out
 }
 
-export function lineas(e: Estado, c: Contexto, ps: readonly Paso[], ahora: number, pend: readonly string[] = []): string[] {
-  const out: string[] = [TIT_COMANDOS, ...AYUDA_COMANDOS]
+export function lineas(e: Estado, c: Contexto, ps: readonly Paso[], ahora: number, pend: readonly string[] = [], correo = ''): string[] {
+  const out: string[] = [...(correo ? [TIT_CUENTA + correo, ''] : []), TIT_COMANDOS, ...AYUDA_COMANDOS]
   const bp = bloquePendientes(pend)
   if (bp.length) out.push('', ...bp)
   // línea en blanco entre secciones para leerlo bien
@@ -388,7 +393,7 @@ async function abrir($: EngineInterface) {
 }
 
 async function texto($: EngineInterface) {
-  return lineas(await read($, estado), await read($, contexto), await read($, pasos), await $.clock.now(), await read($, pendientes))
+  return lineas(await read($, estado), await read($, contexto), await read($, pasos), await $.clock.now(), await read($, pendientes), await read($, cuenta))
 }
 
 export const esParad = (t: string) => /^\s*parad[\s.!¡]*$/i.test(t)
@@ -417,6 +422,12 @@ export const register: Register = (on, options) => {
     await $.command.register({ name: 'pendientes', description: 'La lista de pendientes con la novedad de cada uno' }).catch(() => undefined)
     await $.command.register({ name: 'limites', description: 'Los límites de 5 h y semanal, con cuándo se renueva cada uno' }).catch(() => undefined)
     await $.command.register({ name: 'tokens', description: 'Contexto, caché y última petición' }).catch(() => undefined)
+    // la cuenta abierta: primero lo que diga la sesión; si no lo da, sale del contexto (prompt.context, abajo)
+    try {
+      const id = await $.session.identity()
+      const c = (!id.deny && (id.email || id.contextEmail)) || ''
+      if (c) await update($, cuenta, () => c)
+    } catch { /* sin identidad */ }
     void abrir($)
     void leer($, op)
     return next(e)
@@ -546,6 +557,14 @@ export const register: Register = (on, options) => {
         ) : null}
       </Box>
     )
+  })
+
+  on('prompt.context', async ($, e, next) => {
+    const r = await next(e)
+    const b = r.blocks.find(x => x.name === 'userEmail')
+    const c = b ? correoDe(b.text) : ''
+    if (c && c !== (await read($, cuenta))) await update($, cuenta, () => c)
+    return r
   })
 
   on('ui.render', { component: 'Pane', requestId: PANEL }, async ($, e) => {
