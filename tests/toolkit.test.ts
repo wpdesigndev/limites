@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { trozos, cuando, lineas, ttlMin, corto, franja, horaAviso, moverAviso, leerPendientes, franjaPendientes, instruccionesParad, esParad, instruccionesRevisar, instruccionesPendientes, bloqueLimites, bloqueTokens, correoDe, esTitulo } from '../hooks/register.tsx'
+import { trozos, cuando, lineas, ttlMin, corto, franja, horaAviso, moverAviso, leerPendientes, franjaPendientes, instruccionesParad, esParad, instruccionesRevisar, instruccionesPendientes, bloqueLimites, bloqueTokens, correoDe, correoDeConfig, esTitulo } from '../hooks/register.tsx'
 
 const AHORA = Date.parse('2030-01-01T10:00:00')
 const SIN = { tokens: 0, ventana: 0, pct: 0 }
@@ -158,6 +158,9 @@ test('cifras en rojo', () => {
 test('la cuenta abierta sale primero, antes de «Comandos»', () => {
   expect(correoDe("The user's email address is ana.perez@ejemplo.com. Use it only…")).toBe('ana.perez@ejemplo.com')
   expect(correoDe('sin correo')).toBe('')
+  expect(correoDeConfig('{"oauthAccount":{"emailAddress":"ana@ejemplo.com"}}')).toBe('ana@ejemplo.com')
+  expect(correoDeConfig('{}')).toBe('')
+  expect(correoDeConfig('roto')).toBe('')
   const ls = lineas({ cinco: null, semana: null }, SIN, [], AHORA, [], 'ana@ejemplo.com')
   expect(ls[0]).toBe('Cuenta: ana@ejemplo.com')
   expect(ls[1]).toBe('')

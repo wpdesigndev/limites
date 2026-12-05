@@ -107,6 +107,27 @@ async function casa($: EngineInterface) {
   return (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')) || ''
 }
 
+// correo de la cuenta abierta, leído de su propia configuración (vale para cualquier usuario y cuenta)
+export const correoDeConfig = (t: string) => {
+  try {
+    return (JSON.parse(t) as { oauthAccount?: { emailAddress?: string } }).oauthAccount?.emailAddress ?? ''
+  } catch {
+    return ''
+  }
+}
+
+async function correoCuenta($: EngineInterface) {
+  const dir = (await $.env.get('CLAUDE_CONFIG_DIR')) || ''
+  const c = await casa($)
+  for (const r of dir ? [`${dir}/.claude.json`] : [`${c}/.claude.json`, `${c}/.claude/.claude.json`]) {
+    try {
+      const e = correoDeConfig(await $.fs.read(r))
+      if (e) return e
+    } catch { /* no está */ }
+  }
+  return ''
+}
+
 async function rutaPendientes($: EngineInterface, opcion: string) {
   const c = await casa($)
   const r = opcion.trim()
@@ -422,12 +443,15 @@ export const register: Register = (on, options) => {
     await $.command.register({ name: 'pendientes', description: 'La lista de pendientes con la novedad de cada uno' }).catch(() => undefined)
     await $.command.register({ name: 'limites', description: 'Los límites de 5 h y semanal, con cuándo se renueva cada uno' }).catch(() => undefined)
     await $.command.register({ name: 'tokens', description: 'Contexto, caché y última petición' }).catch(() => undefined)
-    // la cuenta abierta: primero lo que diga la sesión; si no lo da, sale del contexto (prompt.context, abajo)
-    try {
-      const id = await $.session.identity()
-      const c = (!id.deny && (id.email || id.contextEmail)) || ''
-      if (c) await update($, cuenta, () => c)
-    } catch { /* sin identidad */ }
+    // la cuenta abierta: primero su configuración; si no, la sesión; y si no, el contexto (prompt.context, abajo)
+    let c = await correoCuenta($).catch(() => '')
+    if (!c) {
+      try {
+        const id = await $.session.identity()
+        c = (!id.deny && (id.email || id.contextEmail)) || ''
+      } catch { /* sin identidad */ }
+    }
+    await update($, cuenta, () => c)
     void abrir($)
     void leer($, op)
     return next(e)
