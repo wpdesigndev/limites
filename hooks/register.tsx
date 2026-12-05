@@ -17,7 +17,7 @@ const pasos = atom({ plugin: 'toolkit', key: 'pasos' } as const, [], { shape: 'p
 // la persona cerró el panel a mano en esta sesión: no se vuelve a abrir solo
 const cerrado = atom({ plugin: 'toolkit', key: 'cerrado' } as const, false, { shape: 'cerrado-1' })
 const pendientes = atom({ plugin: 'toolkit', key: 'pendientes' } as const, [], { shape: 'pendientes-1' })
-// 0.9.0 (jefe: «el correo de la cuenta abierta, para saber qué cuenta estoy usando si uso varias»)
+// 0.9.0: el correo de la cuenta abierta, para saber qué cuenta se usa si hay varias
 const cuenta = atom({ plugin: 'toolkit', key: 'cuenta' } as const, '', { shape: 'cuenta-1' })
 const tipos: Record<string, string> = {}
 // el turno de la conversación principal en marcha (para que /parad lo corte)
